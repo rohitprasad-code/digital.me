@@ -332,6 +332,20 @@ export class JsonVectorStore {
     }
   }
 
+  async saveCorrectionDraft(id: string, draft: string): Promise<void> {
+    try {
+      const logFile = path.join(VECTOR_DIR, "hallucination_logs.json");
+      const logs = JSON.parse(await fs.readFile(logFile, "utf-8"));
+      const entry = Array.isArray(logs) ? logs.find((l: HallucinationLog) => l.id === id) : null;
+      if (entry) {
+        entry.proposedCorrection = draft;
+        await fs.writeFile(logFile, JSON.stringify(logs, null, 2));
+      }
+    } catch (error) {
+      console.error("Failed to save correction draft in local JSON:", error);
+    }
+  }
+
   async markHallucinationCorrected(id: string): Promise<void> {
     try {
       const logFile = path.join(VECTOR_DIR, "hallucination_logs.json");

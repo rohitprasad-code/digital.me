@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Card, Flex, Text, Box, Badge, Button, Separator } from "@radix-ui/themes";
+import { Card, Flex, Text, Box, Badge, Button, Separator, TextArea } from "@radix-ui/themes";
 import { ReloadIcon, CheckCircledIcon, ExclamationTriangleIcon } from "@radix-ui/react-icons";
 
 interface HallucinationLog {
@@ -12,12 +12,55 @@ interface HallucinationLog {
   feedback: string | null;
   createdAt: string;
   corrected?: boolean;
+  proposedCorrection?: string | null;
+}
+
+const ADMIN_TOKEN_KEY = "digitalme_admin_token";
+
+/** Admin routes need x-admin-token when ADMIN_TOKEN is set on the server. */
+async function adminFetch(url: string, body?: unknown): Promise<Response> {
+  const send = () =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-token": localStorage.getItem(ADMIN_TOKEN_KEY) || "",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  let res = await send();
+  if (res.status === 403) {
+    const token = window.prompt("Admin token (ADMIN_TOKEN) required:");
+    if (token) {
+      localStorage.setItem(ADMIN_TOKEN_KEY, token);
+      res = await send();
+    }
+  }
+  return res;
 }
 
 export function HallucinationLogs() {
   const [logs, setLogs] = useState<HallucinationLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [correcting, setCorrecting] = useState(false);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [resolving, setResolving] = useState<string | null>(null);
+
+  const resolve = async (log: HallucinationLog, action: "approve" | "dismiss") => {
+    setResolving(log.id);
+    try {
+      const res = await adminFetch("/api/hallucinations/resolve", {
+        id: log.id,
+        action,
+        text: edits[log.id] ?? log.proposedCorrection ?? undefined,
+      });
+      if (res.ok) fetchLogs();
+    } catch (err) {
+      console.error("Failed to resolve correction:", err);
+    } finally {
+      setResolving(null);
+    }
+  };
 
   const fetchLogs = async () => {
     setLoading(true);
@@ -37,9 +80,7 @@ export function HallucinationLogs() {
   const runSelfCorrection = async () => {
     setCorrecting(true);
     try {
-      const res = await fetch("/api/hallucinations/correct", {
-        method: "POST"
-      });
+      const res = await adminFetch("/api/hallucinations/correct");
       const data = await res.json();
       if (data.success) {
         fetchLogs();
@@ -70,7 +111,7 @@ export function HallucinationLogs() {
           </Box>
           <Flex gap="2">
             <Button variant="solid" color="indigo" onClick={runSelfCorrection} disabled={correcting || loading}>
-              <ReloadIcon className={correcting ? "spin" : ""} /> {correcting ? "Correcting..." : "Run Self-Correction"}
+              <ReloadIcon className={correcting ? "spin" : ""} /> {correcting ? "Drafting..." : "Draft Corrections"}
             </Button>
             <Button variant="soft" onClick={fetchLogs} disabled={loading || correcting}>
               <ReloadIcon className={loading ? "spin" : ""} /> Refresh
@@ -94,7 +135,7 @@ export function HallucinationLogs() {
               <ExclamationTriangleIcon /> Hallucination Triggers
             </Text>
             <Text size="1" color="gray">
-              Grounding check violations automatically trigger a correction loop rewrite.
+              Drafted corrections are only saved to memory after you approve them.
             </Text>
           </Box>
         </Flex>
@@ -135,11 +176,13 @@ export function HallucinationLogs() {
                   <Flex direction="column" gap="2">
                     <Flex justify="between" align="center">
                       <Flex gap="2" align="center">
-                        <Badge color={log.isSafe ? "green" : log.corrected ? "indigo" : "red"}>
+                        <Badge color={log.isSafe ? "green" : log.corrected ? "indigo" : log.proposedCorrection ? "amber" : "red"}>
                           {log.isSafe
                             ? "Grounded (Passed)"
                             : log.corrected
-                            ? "Hallucination Detected (Corrected)"
+                            ? "Hallucination (Resolved)"
+                            : log.proposedCorrection
+                            ? "Draft Ready for Review"
                             : "Hallucination Detected (Pending)"}
                         </Badge>
                         <Text size="1" color="gray">
@@ -186,6 +229,33 @@ export function HallucinationLogs() {
                         <Text size="1" color="gray">
                           {log.feedback}
                         </Text>
+                      </Box>
+                    )}
+
+                    {!log.isSafe && !log.corrected && (
+                      <Box style={{ marginTop: "4px" }}>
+                        {log.proposedCorrection && (
+                          <>
+                            <Text size="1" weight="bold" color="amber" style={{ textTransform: "uppercase", display: "block", marginBottom: "4px" }}>
+                              Proposed correction (edit before approving)
+                            </Text>
+                            <TextArea
+                              value={edits[log.id] ?? log.proposedCorrection}
+                              onChange={(e) => setEdits({ ...edits, [log.id]: e.target.value })}
+                              rows={3}
+                            />
+                          </>
+                        )}
+                        <Flex gap="2" mt="2">
+                          {log.proposedCorrection && (
+                            <Button size="1" color="green" onClick={() => resolve(log, "approve")} disabled={resolving === log.id}>
+                              <CheckCircledIcon /> Approve into memory
+                            </Button>
+                          )}
+                          <Button size="1" variant="soft" color="gray" onClick={() => resolve(log, "dismiss")} disabled={resolving === log.id}>
+                            Dismiss (false positive)
+                          </Button>
+                        </Flex>
                       </Box>
                     )}
                   </Flex>
