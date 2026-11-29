@@ -18,6 +18,7 @@ import { PdfParser } from "./data_processing/parsers/pdf_parser";
 import { TextParser } from "./data_processing/parsers/text_parser";
 import { HtmlParser } from "./data_processing/parsers/html_parser";
 import { transformMcpDataToNarrative } from "./data_processing/mcp_transformer";
+import { isErrorResult, splitIntoItems } from "./data_processing/mcp_items";
 
 async function ingest(options?: {
   closeMcp?: boolean;
@@ -33,9 +34,12 @@ async function ingest(options?: {
   let lastSyncTime = new Date(0);
   try {
     const allDocs = await vectorStore.getAllDocuments();
-    const syncTimeDoc = allDocs.find(
-      (d) => d.metadata?.source === "system:last_sync_marker",
-    );
+    // Use the newest marker (older runs left many rows; find() returned an arbitrary one).
+    const syncTimeDoc = allDocs
+      .filter((d) => d.metadata?.source === "system:last_sync_marker")
+      .sort((a, b) =>
+        String(b.metadata?.timestamp).localeCompare(String(a.metadata?.timestamp)),
+      )[0];
     if (syncTimeDoc && syncTimeDoc.metadata?.timestamp) {
       lastSyncTime = new Date(syncTimeDoc.metadata.timestamp as string);
     }
@@ -147,7 +151,14 @@ async function ingest(options?: {
                     name: task.tool,
                     arguments: taskArgs,
                   })
-                  .catch(() => null);
+                  .catch((callErr: unknown) => {
+                    // Was silently swallowed, hiding e.g. an expired GitHub token.
+                    log.warn(
+                      `Tool call ${serverName}/${task.tool} failed`,
+                      callErr instanceof Error ? callErr.message : String(callErr),
+                    );
+                    return null;
+                  });
 
                 if (
                   result &&
@@ -167,6 +178,14 @@ async function ingest(options?: {
                       )
                       .map((block) => block.text as string)
                       .join("\n");
+                  }
+
+                  if (isErrorResult(result, rawText)) {
+                    log.warn(
+                      `Skipping ${serverName}/${task.tool}: tool returned an error`,
+                      rawText.trim().slice(0, 120),
+                    );
+                    continue;
                   }
 
                   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -240,6 +259,28 @@ async function ingest(options?: {
                     }
                   }
 
+                  const source = `mcp:${serverName}:${task.source}`;
+                  const mcpCategory =
+                    serverName === "strava" ? "dynamic" : "static";
+
+                  // Lists become one document per item (one activity, one repo),
+                  // each with a stable itemKey so re-syncs replace instead of pile up.
+                  const items = splitIntoItems(content, serverName, task.tool, task);
+                  if (items) {
+                    for (const item of items) {
+                      await pipeline.syncDocument(item.text, {
+                        source,
+                        category: mcpCategory,
+                        title: task.title || `${serverName} ${task.tool}`,
+                        rawData: item.rawData,
+                        itemKey: `${source}:${item.key}`,
+                        ...(item.occurredAt && { occurredAt: item.occurredAt }),
+                      });
+                    }
+                    logger.log(`MCP /output: ${items.length} items`);
+                    continue;
+                  }
+
                   let occurredAt = new Date();
                   try {
                     const parsedContent = content;
@@ -302,10 +343,8 @@ async function ingest(options?: {
                     task.tool,
                     task,
                   );
-                  const mcpCategory =
-                    serverName === "strava" ? "dynamic" : "static";
                   await pipeline.syncDocument(contentText, {
-                    source: `mcp:${serverName}:${task.source}`,
+                    source,
                     category: mcpCategory,
                     title: task.title || `${serverName} ${task.tool}`,
                     rawData,
@@ -352,8 +391,10 @@ async function ingest(options?: {
 
   // Save system sync marker for future differential runs
   try {
+    // itemKey keeps exactly one marker row: each sync replaces the previous one.
     await pipeline.syncDocument("Last sync marker.", {
       source: "system:last_sync_marker",
+      itemKey: "system:last_sync_marker",
       category: "system",
       timestamp: new Date().toISOString(),
     });
