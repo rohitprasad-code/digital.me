@@ -19,7 +19,11 @@ import { TextParser } from "./data_processing/parsers/text_parser";
 import { HtmlParser } from "./data_processing/parsers/html_parser";
 import { transformMcpDataToNarrative } from "./data_processing/mcp_transformer";
 
-async function ingest(options?: { closeMcp?: boolean }) {
+async function ingest(options?: {
+  closeMcp?: boolean;
+  /** "dry" lists orphaned chunks, "apply" deletes them. Forces a full (non-incremental) sync. */
+  prune?: "dry" | "apply";
+}) {
   logger.log("Sync /start");
   const vectorStore = new VectorStore();
 
@@ -38,15 +42,22 @@ async function ingest(options?: { closeMcp?: boolean }) {
   } catch (err) {
     log.warn("Could not retrieve last sync time, defaulting to epoch:", err);
   }
+  if (options?.prune) {
+    // Pruning needs every item re-seen, so ignore the incremental cutoff.
+    lastSyncTime = new Date(0);
+  }
   log.info(`Last successful sync time: ${lastSyncTime.toISOString()}`);
 
   const pipeline = new EmbeddingPipeline(vectorStore);
 
   const publicPath = path.resolve(process.cwd(), "public");
+  // App config read directly by the code, not knowledge to embed.
+  const CONFIG_FILES = new Set(["router_config.json"]);
 
   try {
     const files = await crawlDirectory(publicPath);
     for (const filePath of files) {
+      if (CONFIG_FILES.has(path.basename(filePath))) continue;
       const role = determineFileRole(filePath);
       const ext = path.extname(filePath).toLowerCase();
 
@@ -325,8 +336,19 @@ async function ingest(options?: { closeMcp?: boolean }) {
     }
   }
 
-  // Final step: clean up any old documents that weren't synced today
-  // await pipeline.cleanupStaleDocuments();
+  // Final step: remove chunks this full run no longer produces (e.g. after a chunker change)
+  if (options?.prune) {
+    const orphans = await pipeline.pruneUnseenDocuments(
+      options.prune === "dry",
+      CONFIG_FILES,
+    );
+    const bySource: Record<string, number> = {};
+    for (const d of orphans) {
+      const src = String(d.metadata?.source);
+      bySource[src] = (bySource[src] ?? 0) + 1;
+    }
+    console.table(bySource);
+  }
 
   // Save system sync marker for future differential runs
   try {

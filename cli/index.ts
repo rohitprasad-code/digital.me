@@ -33,9 +33,13 @@ program
   .command("sync")
   .alias("ingest")
   .description("Incrementally sync and embed new/changed data from all sources")
-  .action(async () => {
+  .option("--prune-dry", "full sync, then list chunks no longer produced (no deletes)")
+  .option("--prune", "full sync, then delete chunks no longer produced")
+  .action(async (opts: { pruneDry?: boolean; prune?: boolean }) => {
     try {
-      await ingest();
+      await ingest({
+        prune: opts.prune ? "apply" : opts.pruneDry ? "dry" : undefined,
+      });
     } catch (error) {
       log.error(
         "Ingestion failed",
