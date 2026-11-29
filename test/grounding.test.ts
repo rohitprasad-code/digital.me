@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { verifyGrounding } from "../model/middleware/grounding";
+import { verifyGrounding, parseVerdict } from "../model/middleware/grounding";
 
 const mockChat = vi.fn();
 
@@ -39,5 +39,32 @@ describe("Factual Grounding Guardrails", () => {
     );
     expect(res.safe).toBe(false);
     expect(res.feedback).toContain("The response claims 10 years of experience");
+  });
+
+  it("passes the user's question to the checker", async () => {
+    mockChat.mockResolvedValueOnce({ content: "SAFE" });
+    await verifyGrounding("Works in Pune.", "Pune, not Bangalore.", undefined, "Do you work in Bangalore?");
+    const prompt = mockChat.mock.calls.at(-1)![0][0].content as string;
+    expect(prompt).toContain("User's Question:\nDo you work in Bangalore?");
+  });
+});
+
+describe("parseVerdict", () => {
+  it.each([
+    ["SAFE", true],
+    ["Everything appears grounded.\nSAFE", true],
+    ["**SAFE**", true],
+    ["<think>Bangalore? It is denied.</think>\nSAFE", true],
+    ["SAFE.", true],
+    ["UNSAFE: claims 10 years", false],
+    ["Checking claims...\nUNSAFE: claims Infosys", false],
+    ["**UNSAFE:** claims Infosys", false],
+    ["I am not sure.", false],
+  ])("%j -> safe=%s", (raw, safe) => {
+    expect(parseVerdict(raw).safe).toBe(safe);
+  });
+
+  it("keeps the feedback text of an UNSAFE verdict", () => {
+    expect(parseVerdict("Reasoning.\nUNSAFE: claims Infosys").feedback).toBe("claims Infosys");
   });
 });
