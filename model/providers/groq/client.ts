@@ -5,6 +5,7 @@ import type {
   ChatOptions,
   ChatResponse,
 } from "../provider";
+import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
 import { getBestGroqModel } from "./model_selector";
 
@@ -31,6 +32,7 @@ export class GroqProvider implements LLMProvider {
       messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
       model: modelName,
       stream: false,
+      temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
       ...({ reasoning_effort: "none" } as Record<string, unknown>),
     });
 
@@ -51,6 +53,7 @@ export class GroqProvider implements LLMProvider {
       messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
       model: modelName,
       stream: true,
+      temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
       ...({ reasoning_effort: "none" } as Record<string, unknown>),
     });
 

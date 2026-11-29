@@ -37,7 +37,7 @@ Do not include any other text, reasoning, or markdown. Output only the exact req
     const result = await provider.chat([
       { role: "system", content: systemPrompt },
       { role: "user", content: "Verify if the Assistant's Response is fully grounded in and supported by the provided Context." }
-    ]);
+    ], { temperature: 0 });
 
     const content = result.content.trim();
     if (content.toUpperCase().startsWith("SAFE")) {

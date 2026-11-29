@@ -43,7 +43,7 @@ Based on the Fact Check Error Details, write a correct factual statement (1-3 se
           role: "user",
           content: prompt
         }
-      ]);
+      ], { temperature: 0 });
 
       const correctedFactText = response.content.trim();
       if (correctedFactText.length > 0) {

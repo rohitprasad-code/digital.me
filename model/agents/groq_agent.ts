@@ -15,6 +15,7 @@ import {
   isInitialized,
 } from "../registry/tools";
 import Groq from "groq-sdk";
+import { DEFAULT_TEMPERATURE } from "../providers/provider";
 import { logger } from "../../utils/logger";
 import type {
   ChatCompletionMessageParam,
@@ -92,6 +93,7 @@ export async function runAgentLoop(
       messages,
       tools: toolSchemas as unknown as ChatCompletionTool[],
       tool_choice: "auto",
+      temperature: DEFAULT_TEMPERATURE,
       ...({ reasoning_effort: "none" } as Record<string, unknown>),
     });
 
@@ -165,6 +167,7 @@ export async function runAgentLoop(
   // Safety: if we hit the max rounds, ask the LLM to summarize
   const fallback = await groq.chat.completions.create({
     model,
+    temperature: DEFAULT_TEMPERATURE,
     messages: [
       ...messages,
       {

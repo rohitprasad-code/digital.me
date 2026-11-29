@@ -59,6 +59,9 @@ export class PdfParser {
         [{ role: "user", content: prompt }],
         {
           format: "json",
+          // Deterministic extraction: at default temperature the resume parsed
+          // differently every sync, creating new chunk hashes each time.
+          temperature: 0,
         },
       );
 

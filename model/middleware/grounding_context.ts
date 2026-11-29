@@ -14,7 +14,15 @@ export function buildGroundingContext(contextString: string, toolOutputs: string
     ? `[System Metadata]: The user (Rohit) uses a ${(meRecord.system as Record<string, string>).device || "Mac"} running ${(meRecord.system as Record<string, string>).os || "macOS"}.\n\n`
     : "";
 
-  return systemMeta + (toolOutputs.length > 0
+  // The system prompt embeds the whole profile (me.json), so the model may state any
+  // fact from it even when retrieval didn't return that chunk. Without the profile
+  // here, the checker flagged true facts (e.g. "works at TCS", "30% less downtime")
+  // as hallucinations and the correction loop rewrote correct answers.
+  const { system: _system, ...profile } = meRecord;
+  void _system;
+  const profileFacts = `[Profile]:\n${JSON.stringify(profile)}\n\n`;
+
+  return systemMeta + profileFacts + (toolOutputs.length > 0
     ? `${contextString}\n\nReal-time Tool Outputs:\n${toolOutputs.join("\n")}`
     : contextString);
 }
