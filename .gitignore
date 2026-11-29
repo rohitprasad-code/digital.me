@@ -61,3 +61,6 @@ memory/**/*.txt
 
 # logs
 .logs/*
+
+# personal learning notes
+docs/learning-log.md

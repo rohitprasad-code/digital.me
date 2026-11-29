@@ -1,5 +1,9 @@
 import { StructuredDocument } from "./structure_analyzer";
 import { ContentBlock } from "./document_parser";
+import { getEncoding } from "js-tiktoken";
+
+// Building the encoder loads a ~1.5 MB merge table, so do it once per process.
+const enc = getEncoding("cl100k_base");
 
 export interface ChunkingConfig {
   maxChunkTokens: number;
@@ -37,12 +41,12 @@ export class StructureAwareChunker {
     this.config = { ...DEFAULT_CHUNKING_CONFIG, ...config };
   }
 
-  // Rough estimation: 1 token ≈ 0.75 words -> words / 0.75
+  // Real BPE count. cl100k_base isn't our embedder's tokenizer, but it's far
+  // closer than words/0.75 (which undercounted JSON by up to 15x).
   private estimateTokens(text: string): number {
     const trimmed = text.trim();
     if (!trimmed) return 0;
-    const words = trimmed.split(/\s+/).length;
-    return Math.ceil(words / 0.75);
+    return enc.encode(trimmed).length;
   }
 
   public chunk(doc: StructuredDocument, sourceFile?: string): Chunk[] {
@@ -147,11 +151,11 @@ export class StructureAwareChunker {
             finalizeChunk();
 
             // Overlap logic
-            const prevWords = chunks[chunks.length - 1].content.split(/\s+/);
-            const overlapWordCount = Math.ceil(
-              this.config.overlapTokens * 0.75,
-            );
-            const overlapContent = prevWords.slice(-overlapWordCount).join(" ");
+            // Overlap by real tokens: encode, keep the tail, decode back to text.
+            const prevTokens = enc.encode(chunks[chunks.length - 1].content);
+            const overlapContent = enc
+              .decode(prevTokens.slice(-this.config.overlapTokens))
+              .trim();
 
             currentContent = heading ? heading.content + "\n\n" : "";
             if (overlapContent) {
