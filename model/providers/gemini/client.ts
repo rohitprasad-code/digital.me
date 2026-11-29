@@ -5,6 +5,7 @@ import type {
   ChatOptions,
   ChatResponse,
 } from "../provider";
+import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
 
 function getGenAI(): GoogleGenerativeAI {
@@ -59,6 +60,7 @@ export class GeminiProvider implements LLMProvider {
     const model = genAI.getGenerativeModel({
       model: modelName,
       ...(systemInstruction ? { systemInstruction } : {}),
+      generationConfig: { temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
     });
 
     // Pull the last user message as the prompt; everything else is history
@@ -84,6 +86,7 @@ export class GeminiProvider implements LLMProvider {
     const model = genAI.getGenerativeModel({
       model: modelName,
       ...(systemInstruction ? { systemInstruction } : {}),
+      generationConfig: { temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
     });
 
     const lastMessage = history.pop();

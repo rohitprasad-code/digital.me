@@ -5,6 +5,7 @@ import type {
   ChatOptions,
   ChatResponse,
 } from "../provider";
+import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
 import { getEncoding } from "js-tiktoken";
 import { log } from "../../../utils/logger";
@@ -46,7 +47,7 @@ export class OllamaProvider implements LLMProvider {
       model: options?.model || DEFAULT_CHAT_MODEL,
       messages,
       stream: false,
-      options: { num_ctx: NUM_CTX },
+      options: { num_ctx: NUM_CTX, temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
       ...(options?.format ? { format: options.format } : {}),
     });
 
@@ -62,7 +63,7 @@ export class OllamaProvider implements LLMProvider {
       model: options?.model || DEFAULT_CHAT_MODEL,
       messages,
       stream: true,
-      options: { num_ctx: NUM_CTX },
+      options: { num_ctx: NUM_CTX, temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
     });
 
     for await (const part of response) {

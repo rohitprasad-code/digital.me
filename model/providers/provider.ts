@@ -7,7 +7,13 @@ export interface ChatOptions {
   model?: string;
   stream?: boolean;
   format?: string;
+  /** 0 = always the most likely token. Defaults to DEFAULT_TEMPERATURE. */
+  temperature?: number;
 }
+
+export const DEFAULT_TEMPERATURE = process.env.LLM_TEMPERATURE
+  ? Number(process.env.LLM_TEMPERATURE)
+  : 0.2;
 
 export interface ChatResponse {
   content: string;
