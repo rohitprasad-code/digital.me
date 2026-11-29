@@ -328,6 +328,7 @@ export async function POST(req: NextRequest) {
             verificationContext,
             agentResponse,
             selectedProvider,
+            lastUserMessage,
           );
           await vectorStore.logHallucination(
             lastUserMessage,
@@ -354,6 +355,7 @@ export async function POST(req: NextRequest) {
               correctiveVerificationContext,
               agentResponse,
               selectedProvider,
+              lastUserMessage,
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -393,6 +395,7 @@ export async function POST(req: NextRequest) {
               verificationContext,
               agentResponse,
               selectedProvider,
+              lastUserMessage,
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -421,6 +424,7 @@ export async function POST(req: NextRequest) {
                 correctiveVerificationContext,
                 agentResponse,
                 selectedProvider,
+                lastUserMessage,
               );
               await vectorStore.logHallucination(
                 lastUserMessage,
@@ -454,9 +458,10 @@ export async function POST(req: NextRequest) {
         // Grounding guardrail check for fallback
         if (contextString.trim().length > 0) {
           const grounding = await verifyGrounding(
-            contextString,
+            buildGroundingContext(contextString, []),
             fallbackResponse,
             selectedProvider,
+            lastUserMessage,
           );
           await vectorStore.logHallucination(
             lastUserMessage,
@@ -481,6 +486,7 @@ export async function POST(req: NextRequest) {
               contextString,
               fallbackResponse,
               selectedProvider,
+              lastUserMessage,
             );
             await vectorStore.logHallucination(
               lastUserMessage,
