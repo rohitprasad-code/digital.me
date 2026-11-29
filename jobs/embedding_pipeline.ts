@@ -83,6 +83,9 @@ export class EmbeddingPipeline {
       if (newDoc && this.allDocsCache) {
         this.allDocsCache.push(newDoc);
       }
+      if (newDoc && metadata.itemKey) {
+        await this.replaceOlderVersions(newDoc, String(metadata.itemKey));
+      }
       return newDoc;
     } catch (error) {
       log.error(
@@ -183,6 +186,22 @@ export class EmbeddingPipeline {
    * Cleans up any old documents that are no longer actively accessed or updated.
    * This uses the natively updating `last_updated_at` column driven by the Postgres ON CONFLICT strategy.
    */
+  /**
+   * An `itemKey` names one real-world thing (a Strava activity, a repo, the sync
+   * marker). When a changed version is stored, older rows with that key are removed,
+   * so each item has exactly one row.
+   */
+  private async replaceOlderVersions(newDoc: Document, itemKey: string) {
+    const all = await this.getAllDocs();
+    const older = all.filter(
+      (d) => d.id !== newDoc.id && d.metadata?.itemKey === itemKey,
+    );
+    if (older.length === 0) return;
+    await this.vectorStore.deleteDocuments(older.map((d) => d.id));
+    const ids = new Set(older.map((d) => d.id));
+    this.allDocsCache = all.filter((d) => !ids.has(d.id));
+  }
+
   /**
    * Finds documents from this run's sources whose hash was NOT produced in this run
    * (e.g. chunks left behind after a chunker change). Sources that weren't synced
