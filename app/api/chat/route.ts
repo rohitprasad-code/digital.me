@@ -18,8 +18,16 @@ import { verifyGrounding } from "@/model/middleware/grounding";
 import { buildGroundingContext } from "@/model/middleware/grounding_context";
 
 import { logger } from "@/utils/logger";
+import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
+
+// Token budget for retrieved chunks. The ~1.6k-token system prompt + context must fit
+// the smallest model we fall back to (Ollama llama3: 8192), and every token adds
+// prefill time (~15 ms/token on local llama3). Chunks are added best-first until full.
+const MAX_CONTEXT_TOKENS = Number(process.env.MAX_CONTEXT_TOKENS) || 3000;
+const enc = getEncoding("cl100k_base");
+const countTokens = (text: string) => enc.encode(text).length;
 const router = new MemoryRouter();
 let isDbInitialized = false;
 
@@ -220,9 +228,21 @@ export async function POST(req: NextRequest) {
           }
 
           if (results.length > 0 || mcpContent) {
-            const retrievedContent = results
-              .map((r) => r.doc.content)
-              .join("\n---\n");
+            // Results are ranked best-first, so the budget drops the weakest chunks.
+            const kept: string[] = [];
+            let used = 0;
+            for (const r of results) {
+              const t = countTokens(r.doc.content);
+              if (used + t > MAX_CONTEXT_TOKENS) break;
+              kept.push(r.doc.content);
+              used += t;
+            }
+            if (kept.length < results.length) {
+              logger.log(
+                `Chat /context_budget: kept ${kept.length}/${results.length} chunks (${used} tokens, budget ${MAX_CONTEXT_TOKENS})`,
+              );
+            }
+            const retrievedContent = kept.join("\n---\n");
 
             const combinedContent = [retrievedContent, mcpContent]
               .filter(Boolean)
@@ -245,6 +265,11 @@ export async function POST(req: NextRequest) {
       getSystemPrompt(detectedMode) +
       contextString +
       "\n\nIMPORTANT: Keep your response short, direct, and on-point (maximum 1-2 sentences). Avoid writing long paragraphs.";
+
+    logger.log(
+      `Chat /prompt_tokens: system=${countTokens(systemPrompt)} context=${countTokens(contextString)} ` +
+        `conversation=${countTokens(messages.map((m: { content: string }) => m.content).join("\n"))}`,
+    );
 
     // Extract user/assistant messages (exclude any prior system messages)
     const conversationMessages = messages.map(
