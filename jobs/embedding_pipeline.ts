@@ -62,11 +62,9 @@ export class EmbeddingPipeline {
     // Regardless of whether it existed or is new, mark the hash as seen.
     this.seenContentHashes.add(contentHash);
 
-    if (
-      existingDoc &&
-      existingDoc.embedding &&
-      existingDoc.embedding.length > 0
-    ) {
+    // Postgres getAllDocuments() doesn't select the embedding column (too large),
+    // so a row with a matching hash counts as embedded unless it has an empty vector.
+    if (existingDoc && (existingDoc.embedding?.length ?? 1) > 0) {
       // It's a perfect match, no need to re-embed!
       return existingDoc;
     }
@@ -130,7 +128,7 @@ export class EmbeddingPipeline {
         (doc) => doc.metadata?._contentHash === contentHash
       );
 
-      if (existingDoc && existingDoc.embedding && existingDoc.embedding.length > 0) {
+      if (existingDoc && (existingDoc.embedding?.length ?? 1) > 0) {
         results[i] = existingDoc;
       } else {
         docsToEmbed.push({
@@ -185,6 +183,45 @@ export class EmbeddingPipeline {
    * Cleans up any old documents that are no longer actively accessed or updated.
    * This uses the natively updating `last_updated_at` column driven by the Postgres ON CONFLICT strategy.
    */
+  /**
+   * Finds documents from this run's sources whose hash was NOT produced in this run
+   * (e.g. chunks left behind after a chunker change). Sources that weren't synced
+   * this run (an MCP server down, a deleted file) are left alone, as are system:* docs.
+   * Rows from `excludedSources` (files ingest now skips) are always orphans.
+   * With dryRun=false the orphans are deleted.
+   */
+  async pruneUnseenDocuments(
+    dryRun = true,
+    excludedSources: Set<string> = new Set(),
+  ): Promise<Document[]> {
+    const seenSources = new Set<string>();
+    const all = await this.vectorStore.getAllDocuments();
+    for (const doc of all) {
+      if (this.seenContentHashes.has(String(doc.metadata?._contentHash))) {
+        seenSources.add(String(doc.metadata?.source));
+      }
+    }
+    const orphans = all.filter((doc) => {
+      const source = String(doc.metadata?.source ?? "");
+      // MCP rows are time-series snapshots (the weekly report reads them), so only
+      // file sources — re-chunked from the same file every run — are pruned.
+      if (excludedSources.has(source)) return true;
+      return (
+        !source.startsWith("system:") &&
+        !source.startsWith("mcp:") &&
+        seenSources.has(source) &&
+        !this.seenContentHashes.has(String(doc.metadata?._contentHash))
+      );
+    });
+    if (!dryRun && orphans.length > 0) {
+      await this.vectorStore.deleteDocuments(orphans.map((d) => d.id));
+    }
+    log.info(
+      `${dryRun ? "[dry run] Would prune" : "Pruned"} ${orphans.length} orphaned chunks.`,
+    );
+    return orphans;
+  }
+
   async cleanupStaleDocuments(daysStale: number = 7): Promise<number> {
     const removedCount = await this.vectorStore.deleteStaleDocuments(daysStale);
     
