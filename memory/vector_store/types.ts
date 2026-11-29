@@ -25,6 +25,7 @@ export interface HallucinationLog {
   feedback: string | null;
   createdAt: string;
   corrected?: boolean;
+  proposedCorrection?: string | null;
 }
 
 export interface IVectorStore {
@@ -62,6 +63,7 @@ export interface IVectorStore {
   ): Promise<void>;
   getHallucinations(): Promise<HallucinationLog[]>;
   markHallucinationCorrected(id: string): Promise<void>;
+  saveCorrectionDraft(id: string, draft: string): Promise<void>;
   getDocumentsByTimeRange(
     startDate: Date,
     endDate: Date,

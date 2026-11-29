@@ -419,6 +419,7 @@ export class PostgresVectorStore {
         );
       `;
 
+      await db`ALTER TABLE hallucination_logs ADD COLUMN IF NOT EXISTS proposed_correction TEXT`;
       await db`CREATE UNIQUE INDEX IF NOT EXISTS document_chunks_content_hash_idx ON document_chunks ((metadata->>'_contentHash'));`;
       await db`CREATE INDEX IF NOT EXISTS document_chunks_embedding_idx ON document_chunks USING hnsw (embedding vector_cosine_ops);`;
       await db`CREATE INDEX IF NOT EXISTS document_chunks_metadata_idx ON document_chunks USING GIN (metadata);`;
@@ -454,7 +455,8 @@ export class PostgresVectorStore {
     const db = getDb();
     try {
       const rows = await db`
-        SELECT id, query, response, is_safe as "isSafe", feedback, created_at as "createdAt", corrected
+        SELECT id, query, response, is_safe as "isSafe", feedback, created_at as "createdAt", corrected,
+          proposed_correction as "proposedCorrection"
         FROM hallucination_logs
         ORDER BY created_at DESC
       `;
@@ -468,6 +470,7 @@ export class PostgresVectorStore {
           ? new Date(row.createdAt).toISOString()
           : new Date().toISOString(),
         corrected: !!row.corrected,
+        proposedCorrection: row.proposedCorrection ?? null,
       }));
     } catch (e) {
       console.error(
@@ -475,6 +478,15 @@ export class PostgresVectorStore {
         e,
       );
       return [];
+    }
+  }
+
+  async saveCorrectionDraft(id: string, draft: string): Promise<void> {
+    const db = getDb();
+    try {
+      await db`UPDATE hallucination_logs SET proposed_correction = ${draft} WHERE id = ${id}`;
+    } catch (error) {
+      console.error("Failed to save correction draft in Neon Postgres:", error);
     }
   }
 

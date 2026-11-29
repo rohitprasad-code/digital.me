@@ -9,7 +9,9 @@ export async function runCorrectionLoop() {
   await vectorStore.load();
 
   const logs = await vectorStore.getHallucinations();
-  const uncorrected = logs.filter((log) => !log.isSafe && !log.corrected);
+  const uncorrected = logs.filter(
+    (log) => !log.isSafe && !log.corrected && !log.proposedCorrection,
+  );
 
   if (uncorrected.length === 0) {
     log.info("No uncorrected hallucination logs found.");
@@ -18,7 +20,6 @@ export async function runCorrectionLoop() {
 
   log.info(`Found ${uncorrected.length} uncorrected hallucination logs. Processing...`);
   const llm = getLLMProvider();
-  const pipeline = new EmbeddingPipeline(vectorStore);
   let processedCount = 0;
 
   for (const item of uncorrected) {
@@ -47,17 +48,8 @@ Based on the Fact Check Error Details, write a correct factual statement (1-3 se
 
       const correctedFactText = response.content.trim();
       if (correctedFactText.length > 0) {
-        log.info(`Corrected statement: "${correctedFactText}"`);
-        // Sync into vector store
-        await pipeline.syncDocument(correctedFactText, {
-          source: `system:correction:${item.id}`,
-          category: "system",
-          title: `Fact Correction for "${item.query.substring(0, 30)}..."`,
-          occurredAt: new Date().toISOString(),
-        });
-
-        // Mark corrected
-        await vectorStore.markHallucinationCorrected(item.id);
+        log.info(`Drafted correction (pending review): "${correctedFactText}"`);
+        await vectorStore.saveCorrectionDraft(item.id, correctedFactText);
         processedCount++;
       }
     } catch (err) {
@@ -65,11 +57,41 @@ Based on the Fact Check Error Details, write a correct factual statement (1-3 se
     }
   }
 
-  if (processedCount > 0) {
-    log.info("Saving updated vector store...");
+  log.info(`Hallucination correction loop completed. Drafted ${processedCount} corrections for review.`);
+  return { count: processedCount };
+}
+
+/**
+ * Human review of a drafted correction.
+ * - "approve": stores the (optionally edited) text as a memory fact, then resolves the log.
+ * - "dismiss": resolves the log without writing anything (e.g. the flag was a false positive).
+ */
+export async function resolveCorrection(
+  id: string,
+  action: "approve" | "dismiss",
+  editedText?: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const vectorStore = new VectorStore();
+  await vectorStore.load();
+  const item = (await vectorStore.getHallucinations()).find((l) => l.id === id);
+  if (!item) return { ok: false, error: "Log entry not found" };
+  if (item.corrected) return { ok: false, error: "Already resolved" };
+
+  if (action === "approve") {
+    const text = (editedText ?? item.proposedCorrection ?? "").trim();
+    if (!text) return { ok: false, error: "No correction text to approve" };
+    const pipeline = new EmbeddingPipeline(vectorStore);
+    await pipeline.syncDocument(text, {
+      source: `system:correction:${item.id}`,
+      category: "system",
+      title: `Fact Correction for "${item.query.substring(0, 30)}..."`,
+      occurredAt: new Date().toISOString(),
+      approvedBy: "human",
+    });
     await vectorStore.save();
   }
 
-  log.info(`Hallucination correction loop completed. Processed ${processedCount} logs.`);
-  return { count: processedCount };
+  await vectorStore.markHallucinationCorrected(item.id);
+  log.info(`Correction ${action}d for log ID ${item.id}`);
+  return { ok: true };
 }

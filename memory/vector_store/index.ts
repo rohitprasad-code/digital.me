@@ -128,6 +128,12 @@ export class VectorStore implements IVectorStore {
     logger.log("DB /output");
     return logs;
   }
+  async saveCorrectionDraft(id: string, draft: string) {
+    logger.log("DB /update");
+    const res = await this.store.saveCorrectionDraft(id, draft);
+    logger.log("DB /output");
+    return res;
+  }
   async markHallucinationCorrected(id: string) {
     logger.log("DB /update");
     const res = await this.store.markHallucinationCorrected(id);
