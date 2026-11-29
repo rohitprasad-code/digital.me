@@ -132,16 +132,21 @@ export class PostgresVectorStore {
 
     try {
       await db`
-        INSERT INTO document_chunks (id, file_path, content, metadata, embedding, occurred_at)
-        VALUES ${db(
-          preparedDocs.map((doc) => [
-            doc.id,
-            doc.filePath,
-            doc.content,
-            JSON.stringify(doc.metadata),
-            JSON.stringify(doc.embedding),
-            doc.occurredAt.toISOString(),
-          ]),
+        INSERT INTO document_chunks
+        ${db(
+          preparedDocs.map((doc) => ({
+            id: doc.id,
+            file_path: doc.filePath,
+            content: doc.content,
+            // A plain object: the driver encodes jsonb itself. JSON.stringify() here
+            // got encoded a second time, storing a JSON *string*, so every
+            // metadata->>'x' filter returned NULL (category search found nothing)
+            // and the unique _contentHash index never fired.
+            metadata: doc.metadata as postgres.JSONValue,
+            embedding: JSON.stringify(doc.embedding),
+            occurred_at: doc.occurredAt.toISOString(),
+          })),
+          "id", "file_path", "content", "metadata", "embedding", "occurred_at",
         )}
         ON CONFLICT ((metadata->>'_contentHash')) 
         DO UPDATE SET last_updated_at = NOW(), occurred_at = EXCLUDED.occurred_at
