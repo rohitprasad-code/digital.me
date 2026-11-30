@@ -203,6 +203,46 @@ export class EmbeddingPipeline {
   }
 
   /**
+   * True when `source` already has a complete set of rows for this exact file
+   * version (`fileHash`), embedded by the current provider. Then the file can
+   * be skipped without calling the LLM. "Complete" = as many rows as the
+   * `fileChunks` count stored on them, so a sync that died halfway is redone.
+   * The rows are marked as seen so `--prune` keeps them.
+   */
+  async isSourceCurrent(source: string, fileHash: string): Promise<boolean> {
+    const rows = (await this.getAllDocs()).filter(
+      (d) =>
+        d.metadata?.source === source &&
+        d.metadata?.fileHash === fileHash &&
+        d.metadata?._embeddedBy === this.currentProvider,
+    );
+    if (
+      rows.length === 0 ||
+      rows.length !== Number(rows[0].metadata?.fileChunks) ||
+      rows[0].metadata?.extracted === false
+    ) {
+      return false;
+    }
+    for (const d of rows) this.seenContentHashes.add(String(d.metadata?._contentHash));
+    return true;
+  }
+
+  /**
+   * After a changed file's new rows are stored: deletes every other row of
+   * that file (older versions, rows from before versioning, a failed earlier
+   * attempt), so each file is stored exactly once. `keepIds` = rows just written.
+   */
+  async replaceSourceVersions(source: string, keepIds: Set<string>): Promise<number> {
+    const all = await this.getAllDocs();
+    const older = all.filter((d) => d.metadata?.source === source && !keepIds.has(d.id));
+    if (older.length === 0) return 0;
+    await this.vectorStore.deleteDocuments(older.map((d) => d.id));
+    const ids = new Set(older.map((d) => d.id));
+    this.allDocsCache = all.filter((d) => !ids.has(d.id));
+    return older.length;
+  }
+
+  /**
    * Finds documents from this run's sources whose hash was NOT produced in this run
    * (e.g. chunks left behind after a chunker change). Sources that weren't synced
    * this run (an MCP server down, a deleted file) are left alone, as are system:* docs.

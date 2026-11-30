@@ -2,8 +2,8 @@ import fs from "fs/promises";
 import path from "path";
 import { log } from "../../../utils/logger";
 import { EmbeddingPipeline } from "../../../jobs/embedding_pipeline";
-import { UnstructuredConverter } from "../unstructured_converter";
 import { processDocument } from "../index";
+import { ingestDocument } from "../document_ingest";
 
 export class TextParser {
   static async parse(
@@ -15,24 +15,14 @@ export class TextParser {
       const filename = path.basename(filePath);
       const content = await fs.readFile(filePath, "utf-8");
 
+      // Prose (notes, markdown): typed extraction via the doc-type registry.
       if (role === "unstructured") {
-        const structuredData =
-          await UnstructuredConverter.extractStructuredData(content, filename);
-        if (structuredData) {
-          const metaContent = `Metadata for ${filename}:\nTitle: ${structuredData.title}\nSummary: ${structuredData.summary}\nTopics: ${structuredData.topics.join(", ")}`;
-          await pipeline.syncDocument(
-            metaContent,
-            {
-              source: filename,
-              type: "metadata",
-            },
-            content,
-          );
-        }
+        await ingestDocument(content, filename, pipeline);
+        return;
       }
 
+      // Code and non-JSON structured files (.ts, .csv): chunk only.
       const chunks = processDocument(content, filename);
-
       for (const chunk of chunks) {
         if (chunk.content.trim().length > 0) {
           await pipeline.syncDocument(chunk.content, {
