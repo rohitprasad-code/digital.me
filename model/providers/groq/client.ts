@@ -16,7 +16,9 @@ function getGroqClient(): Groq {
       "GROQ_API_KEY is not set. Get one from https://console.groq.com/keys",
     );
   }
-  return new Groq({ apiKey });
+  // maxRetries: 0 — the SDK's own retries sleep silently for the server's
+  // retry-after (31 s observed). utils/retry.ts retries visibly instead.
+  return new Groq({ apiKey, maxRetries: 0 });
 }
 
 export class GroqProvider implements LLMProvider {
@@ -33,6 +35,10 @@ export class GroqProvider implements LLMProvider {
       model: modelName,
       stream: false,
       temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
+      // format: "json" used to be ignored here (only Ollama honoured it).
+      ...(options?.format === "json"
+        ? { response_format: { type: "json_object" as const } }
+        : {}),
       ...({ reasoning_effort: "none" } as Record<string, unknown>),
     }, { signal: options?.signal });
 
