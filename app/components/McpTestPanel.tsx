@@ -19,6 +19,20 @@ interface McpTool {
   };
 }
 
+function getArgsPlaceholder(tool: McpTool) {
+  const props = tool.parameters?.properties || {};
+  const placeholder: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(props)) {
+    const val = value as Record<string, unknown>;
+    if (val.type === "string") placeholder[key] = "";
+    else if (val.type === "number" || val.type === "integer") placeholder[key] = 0;
+    else if (val.type === "boolean") placeholder[key] = false;
+    else if (val.type === "array") placeholder[key] = [];
+    else placeholder[key] = {};
+  }
+  return JSON.stringify(placeholder, null, 2);
+}
+
 export function McpTestPanel() {
   const [tools, setTools] = useState<McpTool[]>([]);
   const [selectedToolName, setSelectedToolName] = useState("");
@@ -51,19 +65,6 @@ export function McpTestPanel() {
     fetchTools();
   }, []);
 
-  const getArgsPlaceholder = (tool: McpTool) => {
-    const props = tool.parameters?.properties || {};
-    const placeholder: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(props)) {
-      const val = value as Record<string, unknown>;
-      if (val.type === "string") placeholder[key] = "";
-      else if (val.type === "number" || val.type === "integer") placeholder[key] = 0;
-      else if (val.type === "boolean") placeholder[key] = false;
-      else if (val.type === "array") placeholder[key] = [];
-      else placeholder[key] = {};
-    }
-    return JSON.stringify(placeholder, null, 2);
-  };
 
   const handleToolSelect = (name: string) => {
     setSelectedToolName(name);
