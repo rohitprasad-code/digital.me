@@ -333,13 +333,13 @@ export async function POST(req: NextRequest) {
             toolOutputs,
           );
           const grounding = await timer.time("grounding", () =>
-          verifyGrounding(
-            verificationContext,
-            agentResponse,
-            selectedProvider,
-            lastUserMessage,
-          signal,
-          ),
+            verifyGrounding(
+              verificationContext,
+              agentResponse,
+              selectedProvider,
+              lastUserMessage,
+              signal,
+            ),
           );
           await vectorStore.logHallucination(
             lastUserMessage,
@@ -361,13 +361,13 @@ export async function POST(req: NextRequest) {
               correctiveToolOutputs,
             );
             const finalGrounding = await timer.time("grounding", () =>
-            verifyGrounding(
-              correctiveVerificationContext,
-              agentResponse,
-              selectedProvider,
-              lastUserMessage,
-            signal,
-            ),
+              verifyGrounding(
+                correctiveVerificationContext,
+                agentResponse,
+                selectedProvider,
+                lastUserMessage,
+                signal,
+              ),
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -401,13 +401,13 @@ export async function POST(req: NextRequest) {
               toolOutputs,
             );
             const grounding = await timer.time("grounding", () =>
-            verifyGrounding(
-              verificationContext,
-              agentResponse,
-              selectedProvider,
-              lastUserMessage,
-            signal,
-            ),
+              verifyGrounding(
+                verificationContext,
+                agentResponse,
+                selectedProvider,
+                lastUserMessage,
+                signal,
+              ),
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -429,13 +429,13 @@ export async function POST(req: NextRequest) {
                 correctiveToolOutputs,
               );
               const finalGrounding = await timer.time("grounding", () =>
-              verifyGrounding(
-                correctiveVerificationContext,
-                agentResponse,
-                selectedProvider,
-                lastUserMessage,
-              signal,
-              ),
+                verifyGrounding(
+                  correctiveVerificationContext,
+                  agentResponse,
+                  selectedProvider,
+                  lastUserMessage,
+                  signal,
+                ),
               );
               await vectorStore.logHallucination(
                 lastUserMessage,
@@ -472,13 +472,13 @@ export async function POST(req: NextRequest) {
         // Grounding guardrail check for fallback
         if (contextString.trim().length > 0) {
           const grounding = await timer.time("grounding", () =>
-          verifyGrounding(
-            buildGroundingContext(contextString, []),
-            fallbackResponse,
-            selectedProvider,
-            lastUserMessage,
-          signal,
-          ),
+            verifyGrounding(
+              buildGroundingContext(contextString, []),
+              fallbackResponse,
+              selectedProvider,
+              lastUserMessage,
+              signal,
+            ),
           );
           await vectorStore.logHallucination(
             lastUserMessage,
@@ -502,13 +502,13 @@ export async function POST(req: NextRequest) {
             );
             fallbackResponse = correctedRes.content;
             const finalGrounding = await timer.time("grounding", () =>
-            verifyGrounding(
-              contextString,
-              fallbackResponse,
-              selectedProvider,
-              lastUserMessage,
-            signal,
-            ),
+              verifyGrounding(
+                buildGroundingContext(contextString, []),
+                fallbackResponse,
+                selectedProvider,
+                lastUserMessage,
+                signal,
+              ),
             );
             await vectorStore.logHallucination(
               lastUserMessage,

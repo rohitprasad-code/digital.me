@@ -15,8 +15,10 @@ export interface ChatOptions {
 
 /** True when an error came from cancelling a request, not from the provider failing. */
 export function isAbortError(err: unknown, signal?: AbortSignal): boolean {
-  if (signal?.aborted) return true;
-  return err instanceof Error && (err.name === "AbortError" || /abort/i.test(err.message));
+  // When we own the signal, it is the only reliable answer: SDKs word their
+  // abort errors differently, and a timeout message may also say "aborted".
+  if (signal) return signal.aborted;
+  return err instanceof Error && err.name === "AbortError";
 }
 
 export const DEFAULT_TEMPERATURE = process.env.LLM_TEMPERATURE

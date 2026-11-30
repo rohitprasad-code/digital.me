@@ -22,6 +22,9 @@ type Message = {
   uiOnly?: boolean;
 };
 
+// Marks an answer cut short by Stop; stripped before history goes to the model.
+const STOPPED_SUFFIX = " …(stopped)";
+
 interface ChatInterfaceProps {
   mode: Mode;
   setMode: (mode: Mode) => void;
@@ -144,7 +147,10 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
           // sees "Connection interrupted" as something it said.
           messages: [...messages, userMessage]
             .filter((m) => !m.uiOnly)
-            .map(({ role, content }) => ({ role, content })),
+            .map(({ role, content }) => ({
+              role,
+              content: content.replace(STOPPED_SUFFIX, ""),
+            })),
           mode,
           provider: selectedModel,
         }),
@@ -198,7 +204,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       if (controller.signal.aborted) {
         // Keep whatever already arrived; mark the message as cut short.
         const stopped = assistantMessage
-          ? `${assistantMessage} …(stopped)`
+          ? `${assistantMessage}${STOPPED_SUFFIX}`
           : "⏹ Stopped.";
         if (placeholderAdded) setLastAssistant(stopped, !assistantMessage);
         else setMessages((prev) => [...prev, { role: "assistant", content: stopped, uiOnly: true }]);
