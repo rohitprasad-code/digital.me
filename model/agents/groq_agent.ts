@@ -8,6 +8,7 @@
  *   3. Repeats until the LLM produces a final text response
  */
 
+import { withRetry, logRetry } from "../../utils/retry";
 import {
   TOOL_MAP,
   toolSchemas,
@@ -61,7 +62,9 @@ function getGroqClient(): Groq {
       "GROQ_API_KEY is not set. Get one from https://console.groq.com/keys",
     );
   }
-  return new Groq({ apiKey });
+  // maxRetries: 0 — the SDK's own retries sleep silently for the server's
+  // retry-after (31 s observed). utils/retry.ts retries visibly instead.
+  return new Groq({ apiKey, maxRetries: 0 });
 }
 
 /**
@@ -90,14 +93,18 @@ export async function runAgentLoop(
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     signal?.throwIfAborted();
-    const response = await groq.chat.completions.create({
-      model,
-      messages,
-      tools: toolSchemas as unknown as ChatCompletionTool[],
-      tool_choice: "auto",
-      temperature: DEFAULT_TEMPERATURE,
-      ...({ reasoning_effort: "none" } as Record<string, unknown>),
-    }, { signal });
+    const response = await withRetry(
+      () =>
+        groq.chat.completions.create({
+          model,
+          messages,
+          tools: toolSchemas as unknown as ChatCompletionTool[],
+          tool_choice: "auto",
+          temperature: DEFAULT_TEMPERATURE,
+          ...({ reasoning_effort: "none" } as Record<string, unknown>),
+        }, { signal }),
+      { signal, onRetry: logRetry("groq agent") },
+    );
 
     const choice = response.choices[0];
     const assistantMessage = choice.message;
@@ -167,7 +174,7 @@ export async function runAgentLoop(
   }
 
   // Safety: if we hit the max rounds, ask the LLM to summarize
-  const fallback = await groq.chat.completions.create({
+  const fallback = await withRetry(() => groq.chat.completions.create({
     model,
     temperature: DEFAULT_TEMPERATURE,
     messages: [
@@ -179,7 +186,7 @@ export async function runAgentLoop(
       },
     ],
     ...({ reasoning_effort: "none" } as Record<string, unknown>),
-  }, { signal });
+  }, { signal }), { signal, onRetry: logRetry("groq agent") });
 
   let fallbackContent =
     fallback.choices[0]?.message?.content ||

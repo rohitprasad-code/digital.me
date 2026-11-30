@@ -1,5 +1,21 @@
 import { LLMProvider, ChatMessage } from "../providers/provider";
 import { registry } from "../registry/unified";
+import { z } from "zod";
+import { parseWithSchema } from "../structured";
+
+/** What a tool call from the model must look like. */
+export const ToolCallSchema = z.object({
+  tool: z.string().min(1),
+  arguments: z.record(z.string(), z.unknown()).default({}),
+});
+
+const MAX_REPAIRS = 1;
+const FALLBACK_ANSWER = "Sorry, I could not complete that request.";
+
+/** The answer text with any tool-call block removed. */
+function withoutToolBlock(content: string): string {
+  return content.replace(/```json[\s\S]*?```/g, "").trim();
+}
 
 const MAX_ROUNDS = 5;
 
@@ -37,6 +53,8 @@ When you have the final answer, output it directly without using the JSON block.
     ...userMessages,
   ];
 
+  let repairsLeft = MAX_REPAIRS;
+
   for (let round = 0; round < maxRounds; round++) {
     signal?.throwIfAborted();
     const response = await provider.chat(messages, { signal });
@@ -47,17 +65,24 @@ When you have the final answer, output it directly without using the JSON block.
       return content;
     }
 
-    let toolCall: { tool: string; arguments: Record<string, unknown> };
-    try {
-      toolCall = JSON.parse(jsonMatch[1]);
-    } catch {
+    // Validate, don't trust: valid JSON can still be the wrong shape
+    // ({"tool": 5}, missing "tool", arguments as a string).
+    const parsed = parseWithSchema(jsonMatch[1], ToolCallSchema);
+    if (!parsed.ok) {
+      console.warn(`JSON agent: invalid tool call (${parsed.error})`);
+      if (repairsLeft-- <= 0) {
+        // Typed fallback: whatever prose the model wrote, never the raw JSON.
+        return withoutToolBlock(content) || FALLBACK_ANSWER;
+      }
+      // Repair loop: show the model the exact error once.
       messages.push({ role: "assistant", content });
       messages.push({
         role: "user",
-        content: `Error: Invalid JSON format in tool call block. Please try again.`,
+        content: `Error: ${parsed.error}. Send the tool call again as \`\`\`json {"tool": "<name>", "arguments": {...}} \`\`\`, or answer directly without a tool.`,
       });
       continue;
     }
+    const toolCall = parsed.data;
 
     const tool = registry.getTool(toolCall.tool);
     if (!tool) {

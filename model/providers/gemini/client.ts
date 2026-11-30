@@ -60,7 +60,11 @@ export class GeminiProvider implements LLMProvider {
     const model = genAI.getGenerativeModel({
       model: modelName,
       ...(systemInstruction ? { systemInstruction } : {}),
-      generationConfig: { temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
+      generationConfig: {
+        temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
+        // format: "json" used to be ignored here (only Ollama honoured it).
+        ...(options?.format === "json" ? { responseMimeType: "application/json" } : {}),
+      },
     });
 
     // Pull the last user message as the prompt; everything else is history

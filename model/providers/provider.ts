@@ -1,3 +1,4 @@
+import { withRetry, logRetry, getStatus } from "../../utils/retry";
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -103,15 +104,21 @@ class FallbackLLMProvider implements LLMProvider {
     for (const p of this.providers) {
       try {
         const providerInstance = p.getProvider();
-        return await providerInstance.chat(messages, options);
+        // Temporary failures (429, 5xx, timeouts) are retried on the same
+        // provider first; anything else, or a long retry-after, falls through.
+        return await withRetry(() => providerInstance.chat(messages, options), {
+          signal: options?.signal,
+          onRetry: logRetry(p.name),
+        });
       } catch (err) {
         // A cancelled request must not fall through to the next provider:
         // that would start a brand-new paid call nobody is waiting for.
         if (isAbortError(err, options?.signal)) throw err;
+        const status = getStatus(err);
         console.warn(
-          `LLM provider "${p.name}" chat failed: ${
-            err instanceof Error ? err.message : String(err)
-          }. Trying fallback...`,
+          `LLM fallback: "${p.name}" failed${status ? ` (HTTP ${status})` : ""}: ${
+            (err instanceof Error ? err.message : String(err)).slice(0, 160)
+          }. Trying next provider...`,
         );
         lastError = err;
       }

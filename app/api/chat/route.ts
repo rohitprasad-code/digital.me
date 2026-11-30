@@ -19,6 +19,7 @@ import { buildGroundingContext } from "@/model/middleware/grounding_context";
 
 import { logger } from "@/utils/logger";
 import { StageTimer } from "@/utils/stage_timer";
+import { describeError } from "@/utils/retry";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -380,7 +381,7 @@ export async function POST(req: NextRequest) {
         finalResponseText = agentResponse;
       } catch (agentError) {
         if (isAbortError(agentError, signal)) throw agentError;
-        console.error("Groq Agent loop failed, falling back:", agentError);
+        console.error(`Groq Agent loop failed, falling back: ${describeError(agentError)}`);
       }
     } else {
       // For non-Groq providers, run the JSON-based agent loop if tools are registered
@@ -448,7 +449,7 @@ export async function POST(req: NextRequest) {
           finalResponseText = agentResponse;
         } catch (agentError) {
           if (isAbortError(agentError, signal)) throw agentError;
-          console.error("JSON Agent loop failed, falling back:", agentError);
+          console.error(`JSON Agent loop failed, falling back: ${describeError(agentError)}`);
         }
       }
     }
@@ -521,7 +522,7 @@ export async function POST(req: NextRequest) {
         finalResponseText = fallbackResponse;
       } catch (err) {
         if (isAbortError(err, signal)) throw err;
-        console.error("Fallback chat flow failed:", err);
+        console.error(`Fallback chat flow failed: ${describeError(err)}`);
         finalResponseText =
           "I'm sorry, I could not verify that information in my local memory.";
       }
