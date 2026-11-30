@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import {
   ScrollArea,
   TextField,
@@ -30,6 +30,9 @@ interface ChatInterfaceProps {
   setMode: (mode: Mode) => void;
 }
 
+const readLocal = (key: string) =>
+  typeof window === "undefined" ? "" : localStorage.getItem(key) || "";
+
 export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -50,15 +53,31 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
 
   // Free Tier Rate Limiting & Developer Authentication
-  const [passcode, setPasscode] = useState("");
-  const [customKey, setCustomKey] = useState("");
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [freeMessagesCount, setFreeMessagesCount] = useState(0);
+  // Read once on the client. The component renders a placeholder until
+  // mounted, so these differing from the server's defaults can't cause a
+  // hydration mismatch.
+  const [passcode, setPasscode] = useState(() => readLocal("dev_passcode"));
+  const [customKey, setCustomKey] = useState(() => readLocal("custom_api_key"));
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    () => readLocal("dev_passcode") === "developer" || readLocal("custom_api_key").trim().length > 0,
+  );
+  const [freeMessagesCount, setFreeMessagesCount] = useState(() => {
+    if (typeof document === "undefined") return 0;
+    const count = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("free_chat_count="))
+      ?.split("=")[1];
+    return count ? parseInt(count, 10) || 0 : 0;
+  });
   const [showAuthForm, setShowAuthForm] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  // true on the client, false during SSR — without a setState in an effect.
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
-    setMounted(true);
     async function fetchModels() {
       try {
         const res = await fetch("/api/models");
@@ -72,24 +91,6 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       }
     }
     fetchModels();
-
-    // Load auth variables from localStorage
-    const savedPasscode = localStorage.getItem("dev_passcode") || "";
-    const savedCustomKey = localStorage.getItem("custom_api_key") || "";
-    setPasscode(savedPasscode);
-    setCustomKey(savedCustomKey);
-    if (savedPasscode === "developer" || savedCustomKey.trim().length > 0) {
-      setIsAuthenticated(true);
-    }
-
-    // Read cookie to set local free count
-    const count = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("free_chat_count="))
-      ?.split("=")[1];
-    if (count) {
-      setFreeMessagesCount(parseInt(count, 10));
-    }
   }, []);
 
   useEffect(() => {

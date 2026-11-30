@@ -23,8 +23,9 @@ export function MemoryExplorer() {
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
+  // No setState before the first await: the effect below calls this on mount,
+  // and loading already starts true.
   const fetchDocuments = async () => {
-    setLoading(true);
     try {
       const res = await fetch("/api/documents");
       const data = await res.json();
@@ -38,8 +39,25 @@ export function MemoryExplorer() {
     }
   };
 
+  const refreshDocuments = () => {
+    setLoading(true);
+    void fetchDocuments();
+  };
+
   useEffect(() => {
-    fetchDocuments();
+    // Same fetch as fetchDocuments, declared inline so the effect only sets
+    // state from the async callback.
+    (async () => {
+      try {
+        const res = await fetch("/api/documents");
+        const data = await res.json();
+        if (data.documents) setDocuments(data.documents);
+      } catch (err) {
+        console.error("Failed to fetch indexed documents:", err);
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
   const filteredDocs = documents.filter((doc) => {
@@ -82,7 +100,7 @@ export function MemoryExplorer() {
               Browse, search, and inspect the semantic knowledge chunks currently stored in your vector store database.
             </Text>
           </Box>
-          <Button variant="soft" onClick={fetchDocuments} disabled={loading}>
+          <Button variant="soft" onClick={refreshDocuments} disabled={loading}>
             <ReloadIcon className={loading ? "spin" : ""} /> Refresh
           </Button>
         </Flex>
