@@ -68,7 +68,8 @@ export class UnifiedRegistry {
   }
 
   public listTools(): ToolDefinition[] {
-    return Array.from(this.tools.values());
+    // Sorted so the tool list rendered into prompts is identical across requests regardless of registration order (keeps the prompt prefix cacheable).
+    return Array.from(this.tools.values()).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   // MCP Clients

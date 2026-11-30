@@ -105,7 +105,13 @@ export async function initializeMcpTools(relevantServers?: string[]) {
         log.error(`Failed to list tools for MCP server: ${serverName}`, err instanceof Error ? err.message : String(err));
       }
     }
-    
+
+    // MCP servers connect concurrently, so registration order varies between runs. Tool schemas are part of the prompt prefix: sort them by name so the same tool set always produces the same bytes (and a prefix-cache hit).
+    const schemaName = (s: Record<string, unknown>) =>
+      String((s.function as { name?: string } | undefined)?.name ?? "");
+    toolSchemas.sort((a, b) => schemaName(a).localeCompare(schemaName(b)));
+    allToolDefinitions.sort((a, b) => a.name.localeCompare(b.name));
+
     log.info(`MCP /registry_init: Initialized dynamic MCP tools. Total registered: ${allToolDefinitions.length}`);
   } catch (error) {
     log.error("MCP /registry_error: Failed to initialize MCP tools", error instanceof Error ? error.message : String(error));
