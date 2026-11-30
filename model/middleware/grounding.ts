@@ -1,4 +1,4 @@
-import { getLLMProvider } from "../providers/provider";
+import { getLLMProvider, isAbortError } from "../providers/provider";
 
 export type GroundingVerdict = { safe: boolean; feedback?: string };
 
@@ -44,7 +44,8 @@ export async function verifyGrounding(
   context: string,
   response: string,
   providerName?: string,
-  question?: string
+  question?: string,
+  signal?: AbortSignal
 ): Promise<GroundingVerdict> {
   if (!context || !context.trim()) {
     return { safe: true };
@@ -86,10 +87,11 @@ Do not include any other text, reasoning, or markdown. Output only the exact req
     const result = await provider.chat([
       { role: "system", content: systemPrompt },
       { role: "user", content: "Verify if the Assistant's Response is fully grounded in and supported by the provided Context." }
-    ], { temperature: 0 });
+    ], { temperature: 0, signal });
 
     return parseVerdict(result.content);
   } catch (error) {
+    if (isAbortError(error, signal)) throw error;
     console.error("Grounding check failed:", error);
     return { safe: true };
   }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { getLLMProvider } from "@/model/providers/provider";
+import { getLLMProvider, isAbortError } from "@/model/providers/provider";
 import {
   getSystemPrompt,
   ContextMode,
@@ -18,6 +18,7 @@ import { verifyGrounding } from "@/model/middleware/grounding";
 import { buildGroundingContext } from "@/model/middleware/grounding_context";
 
 import { logger } from "@/utils/logger";
+import { StageTimer } from "@/utils/stage_timer";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -52,6 +53,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  // Fires when the client disconnects (Stop button, closed tab). Every model
+  // call below receives it, so a cancelled request stops spending tokens.
+  const signal = req.signal;
+  const timer = new StageTimer();
   try {
     // Check authentication headers
     const authPasscode = req.headers.get("x-auth-passcode");
@@ -279,6 +284,9 @@ export async function POST(req: NextRequest) {
       }),
     );
 
+    timer.mark("retrieval");
+    signal.throwIfAborted();
+
     // Initialize MCP tools if not already initialized
     try {
       const lastUserMsg = messages.length > 0 ? messages[messages.length - 1].content : "";
@@ -298,6 +306,8 @@ export async function POST(req: NextRequest) {
       console.error("Failed to initialize MCP tools during chat:", mcpErr);
     }
 
+    timer.mark("mcp_init");
+
     // Use agent loop with tool calling
     const selectedProvider = provider || process.env.LLM_PROVIDER || "groq";
     const isGroqProvider = selectedProvider.toLowerCase() === "groq";
@@ -311,10 +321,8 @@ export async function POST(req: NextRequest) {
     if (isGroqProvider) {
       try {
         const toolOutputs: string[] = [];
-        let agentResponse = await runAgentLoop(
-          systemPrompt,
-          conversationMessages,
-          toolOutputs,
+        let agentResponse = await timer.time("generate", () =>
+          runAgentLoop(systemPrompt, conversationMessages, toolOutputs, signal),
         );
         ranAgent = true;
 
@@ -324,11 +332,14 @@ export async function POST(req: NextRequest) {
             contextString,
             toolOutputs,
           );
-          const grounding = await verifyGrounding(
+          const grounding = await timer.time("grounding", () =>
+          verifyGrounding(
             verificationContext,
             agentResponse,
             selectedProvider,
             lastUserMessage,
+          signal,
+          ),
           );
           await vectorStore.logHallucination(
             lastUserMessage,
@@ -342,20 +353,21 @@ export async function POST(req: NextRequest) {
             );
             const correctivePrompt = `${systemPrompt}\n\n⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${grounding.feedback}". Rewriting response to be 100% grounded in the Context.`;
             const correctiveToolOutputs: string[] = [];
-            agentResponse = await runAgentLoop(
-              correctivePrompt,
-              conversationMessages,
-              correctiveToolOutputs,
+            agentResponse = await timer.time("generate", () =>
+              runAgentLoop(correctivePrompt, conversationMessages, correctiveToolOutputs, signal),
             );
             const correctiveVerificationContext = buildGroundingContext(
               contextString,
               correctiveToolOutputs,
             );
-            const finalGrounding = await verifyGrounding(
+            const finalGrounding = await timer.time("grounding", () =>
+            verifyGrounding(
               correctiveVerificationContext,
               agentResponse,
               selectedProvider,
               lastUserMessage,
+            signal,
+            ),
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -367,6 +379,7 @@ export async function POST(req: NextRequest) {
         }
         finalResponseText = agentResponse;
       } catch (agentError) {
+        if (isAbortError(agentError, signal)) throw agentError;
         console.error("Groq Agent loop failed, falling back:", agentError);
       }
     } else {
@@ -376,12 +389,8 @@ export async function POST(req: NextRequest) {
         try {
           const llmProvider = getLLMProvider(selectedProvider);
           const toolOutputs: string[] = [];
-          let agentResponse = await runJsonAgentLoop(
-            llmProvider,
-            systemPrompt,
-            conversationMessages,
-            undefined,
-            toolOutputs,
+          let agentResponse = await timer.time("generate", () =>
+            runJsonAgentLoop(llmProvider, systemPrompt, conversationMessages, undefined, toolOutputs, signal),
           );
           ranAgent = true;
 
@@ -391,11 +400,14 @@ export async function POST(req: NextRequest) {
               contextString,
               toolOutputs,
             );
-            const grounding = await verifyGrounding(
+            const grounding = await timer.time("grounding", () =>
+            verifyGrounding(
               verificationContext,
               agentResponse,
               selectedProvider,
               lastUserMessage,
+            signal,
+            ),
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -409,22 +421,21 @@ export async function POST(req: NextRequest) {
               );
               const correctivePrompt = `${systemPrompt}\n\n⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${grounding.feedback}". Rewriting response to be 100% grounded in the Context.`;
               const correctiveToolOutputs: string[] = [];
-              agentResponse = await runJsonAgentLoop(
-                llmProvider,
-                correctivePrompt,
-                conversationMessages,
-                undefined,
-                correctiveToolOutputs,
+              agentResponse = await timer.time("generate", () =>
+                runJsonAgentLoop(llmProvider, correctivePrompt, conversationMessages, undefined, correctiveToolOutputs, signal),
               );
               const correctiveVerificationContext = buildGroundingContext(
                 contextString,
                 correctiveToolOutputs,
               );
-              const finalGrounding = await verifyGrounding(
+              const finalGrounding = await timer.time("grounding", () =>
+              verifyGrounding(
                 correctiveVerificationContext,
                 agentResponse,
                 selectedProvider,
                 lastUserMessage,
+              signal,
+              ),
               );
               await vectorStore.logHallucination(
                 lastUserMessage,
@@ -436,6 +447,7 @@ export async function POST(req: NextRequest) {
           }
           finalResponseText = agentResponse;
         } catch (agentError) {
+          if (isAbortError(agentError, signal)) throw agentError;
           console.error("JSON Agent loop failed, falling back:", agentError);
         }
       }
@@ -452,16 +464,21 @@ export async function POST(req: NextRequest) {
           },
           ...messages,
         ];
-        const res = await llmProvider.chat(allMessages);
+        const res = await timer.time("generate", () =>
+          llmProvider.chat(allMessages, { signal }),
+        );
         let fallbackResponse = res.content;
 
         // Grounding guardrail check for fallback
         if (contextString.trim().length > 0) {
-          const grounding = await verifyGrounding(
+          const grounding = await timer.time("grounding", () =>
+          verifyGrounding(
             buildGroundingContext(contextString, []),
             fallbackResponse,
             selectedProvider,
             lastUserMessage,
+          signal,
+          ),
           );
           await vectorStore.logHallucination(
             lastUserMessage,
@@ -480,13 +497,18 @@ export async function POST(req: NextRequest) {
               },
               ...messages,
             ];
-            const correctedRes = await llmProvider.chat(correctionMessages);
+            const correctedRes = await timer.time("generate", () =>
+              llmProvider.chat(correctionMessages, { signal }),
+            );
             fallbackResponse = correctedRes.content;
-            const finalGrounding = await verifyGrounding(
+            const finalGrounding = await timer.time("grounding", () =>
+            verifyGrounding(
               contextString,
               fallbackResponse,
               selectedProvider,
               lastUserMessage,
+            signal,
+            ),
             );
             await vectorStore.logHallucination(
               lastUserMessage,
@@ -498,6 +520,7 @@ export async function POST(req: NextRequest) {
         }
         finalResponseText = fallbackResponse;
       } catch (err) {
+        if (isAbortError(err, signal)) throw err;
         console.error("Fallback chat flow failed:", err);
         finalResponseText =
           "I'm sorry, I could not verify that information in my local memory.";
@@ -507,6 +530,10 @@ export async function POST(req: NextRequest) {
     logger.log(
       `Chat /output: "${finalResponseText.substring(0, 100).replace(/\n/g, " ")}${finalResponseText.length > 100 ? "..." : ""}"`,
     );
+
+    // The answer is buffered until the grounding check passes, so the first
+    // byte reaches the client only now: time-to-first-token equals the total.
+    logger.log(`Chat /timing: ${timer.summary()}`);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
@@ -532,6 +559,11 @@ export async function POST(req: NextRequest) {
 
     return response;
   } catch (error) {
+    if (isAbortError(error, signal)) {
+      logger.log(`Chat /aborted: client disconnected after ${timer.elapsed()}ms (${timer.summary()})`);
+      // 499 = client closed request; nobody reads this response.
+      return new Response(null, { status: 499 });
+    }
     console.error("Error in chat route:", error);
     return new Response(
       JSON.stringify({ error: "Failed to process chat request" }),

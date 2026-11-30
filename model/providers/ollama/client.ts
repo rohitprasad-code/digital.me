@@ -43,7 +43,15 @@ export class OllamaProvider implements LLMProvider {
     options?: ChatOptions,
   ): Promise<ChatResponse> {
     checkFits(messages);
-    const response = await ollama.chat({
+    // The shared client's abort() would cancel every in-flight request, so a
+    // cancellable call gets its own client whose fetch carries the signal.
+    const client = options?.signal
+      ? new Ollama({
+          host: process.env.OLLAMA_HOST || "http://127.0.0.1:11434",
+          fetch: (input, init) => fetch(input, { ...init, signal: options.signal }),
+        })
+      : ollama;
+    const response = await client.chat({
       model: options?.model || DEFAULT_CHAT_MODEL,
       messages,
       stream: false,

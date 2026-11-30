@@ -68,7 +68,9 @@ export class GeminiProvider implements LLMProvider {
     if (!lastMessage) throw new Error("No messages provided");
 
     const chat = model.startChat({ history });
-    const result = await chat.sendMessage(lastMessage.parts[0].text);
+    const result = await chat.sendMessage(lastMessage.parts[0].text, {
+      signal: options?.signal,
+    });
     const text = result.response.text();
 
     return { content: text };

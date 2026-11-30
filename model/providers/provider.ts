@@ -9,6 +9,14 @@ export interface ChatOptions {
   format?: string;
   /** 0 = always the most likely token. Defaults to DEFAULT_TEMPERATURE. */
   temperature?: number;
+  /** Cancels the request when the client disconnects (e.g. the user pressed Stop). */
+  signal?: AbortSignal;
+}
+
+/** True when an error came from cancelling a request, not from the provider failing. */
+export function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+  if (signal?.aborted) return true;
+  return err instanceof Error && (err.name === "AbortError" || /abort/i.test(err.message));
 }
 
 export const DEFAULT_TEMPERATURE = process.env.LLM_TEMPERATURE
@@ -95,6 +103,9 @@ class FallbackLLMProvider implements LLMProvider {
         const providerInstance = p.getProvider();
         return await providerInstance.chat(messages, options);
       } catch (err) {
+        // A cancelled request must not fall through to the next provider:
+        // that would start a brand-new paid call nobody is waiting for.
+        if (isAbortError(err, options?.signal)) throw err;
         console.warn(
           `LLM provider "${p.name}" chat failed: ${
             err instanceof Error ? err.message : String(err)
