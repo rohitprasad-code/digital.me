@@ -33,6 +33,27 @@ const countTokens = (text: string) => enc.encode(text).length;
 const router = new MemoryRouter();
 let isDbInitialized = false;
 
+type ChatTurn = { role: "user" | "assistant"; content: string };
+
+// Prefix caching reuses prefill only while a prompt starts with the same tokens
+// as an earlier one. Per-request text (retrieved context, grounding warnings) is
+// therefore attached to the latest user turn, never to the system prompt or to
+// earlier turns. A single merged turn also avoids back-to-back user messages,
+// which some providers reject.
+function withTurnContext(conversation: ChatTurn[], context: string, note?: string): ChatTurn[] {
+  const last = conversation[conversation.length - 1];
+  if (!last || last.role !== "user" || (!context.trim() && !note)) return conversation;
+  const parts = [context.trim(), context.trim() ? `Question: ${last.content}` : last.content];
+  if (note) parts.push(note);
+  return [
+    ...conversation.slice(0, -1),
+    { role: "user", content: parts.filter(Boolean).join("\n\n") },
+  ];
+}
+
+const groundingWarning = (feedback: string | undefined) =>
+  `⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${feedback}". Rewrite the response to be 100% grounded in the Context.`;
+
 export async function GET() {
   try {
     const provider = getLLMProvider();
@@ -267,22 +288,26 @@ export async function POST(req: NextRequest) {
 
     logger.log(`Chat /context_mode: ${detectedMode}`);
 
+    // Static per mode: nothing per-request goes in here, so the system prompt
+    // (and the tool schemas sent before it) stay a cacheable prefix.
     const systemPrompt =
       getSystemPrompt(detectedMode) +
-      contextString +
       "\n\nIMPORTANT: Keep your response short, direct, and on-point (maximum 1-2 sentences). Avoid writing long paragraphs.";
 
-    logger.log(
-      `Chat /prompt_tokens: system=${countTokens(systemPrompt)} context=${countTokens(contextString)} ` +
-        `conversation=${countTokens(messages.map((m: { content: string }) => m.content).join("\n"))}`,
-    );
-
     // Extract user/assistant messages (exclude any prior system messages)
-    const conversationMessages = messages.map(
+    const baseConversation: ChatTurn[] = messages.map(
       (m: { role: string; content: string }) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
       }),
+    );
+    // Retrieved context rides on the latest user turn, after the history, so
+    // earlier turns are byte-identical across requests.
+    const conversationMessages = withTurnContext(baseConversation, contextString);
+
+    logger.log(
+      `Chat /prompt_tokens: system=${countTokens(systemPrompt)} context=${countTokens(contextString)} ` +
+        `conversation=${countTokens(baseConversation.map((m) => m.content).join("\n"))}`,
     );
 
     timer.mark("retrieval");
@@ -352,10 +377,14 @@ export async function POST(req: NextRequest) {
             console.warn(
               `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
             );
-            const correctivePrompt = `${systemPrompt}\n\n⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${grounding.feedback}". Rewriting response to be 100% grounded in the Context.`;
+            const correctiveMessages = withTurnContext(
+              baseConversation,
+              contextString,
+              groundingWarning(grounding.feedback),
+            );
             const correctiveToolOutputs: string[] = [];
             agentResponse = await timer.time("generate", () =>
-              runAgentLoop(correctivePrompt, conversationMessages, correctiveToolOutputs, signal),
+              runAgentLoop(systemPrompt, correctiveMessages, correctiveToolOutputs, signal),
             );
             const correctiveVerificationContext = buildGroundingContext(
               contextString,
@@ -420,10 +449,14 @@ export async function POST(req: NextRequest) {
               console.warn(
                 `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
               );
-              const correctivePrompt = `${systemPrompt}\n\n⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${grounding.feedback}". Rewriting response to be 100% grounded in the Context.`;
+              const correctiveMessages = withTurnContext(
+                baseConversation,
+                contextString,
+                groundingWarning(grounding.feedback),
+              );
               const correctiveToolOutputs: string[] = [];
               agentResponse = await timer.time("generate", () =>
-                runJsonAgentLoop(llmProvider, correctivePrompt, conversationMessages, undefined, correctiveToolOutputs, signal),
+                runJsonAgentLoop(llmProvider, systemPrompt, correctiveMessages, undefined, correctiveToolOutputs, signal),
               );
               const correctiveVerificationContext = buildGroundingContext(
                 contextString,
@@ -463,7 +496,7 @@ export async function POST(req: NextRequest) {
             role: "system" as const,
             content: systemPrompt,
           },
-          ...messages,
+          ...conversationMessages,
         ];
         const res = await timer.time("generate", () =>
           llmProvider.chat(allMessages, { signal }),
@@ -492,11 +525,12 @@ export async function POST(req: NextRequest) {
               `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
             );
             const correctionMessages = [
-              {
-                role: "system" as const,
-                content: `${systemPrompt}\n\n⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${grounding.feedback}". Rewriting response to be 100% grounded in the Context.`,
-              },
-              ...messages,
+              { role: "system" as const, content: systemPrompt },
+              ...withTurnContext(
+                baseConversation,
+                contextString,
+                groundingWarning(grounding.feedback),
+              ),
             ];
             const correctedRes = await timer.time("generate", () =>
               llmProvider.chat(correctionMessages, { signal }),
