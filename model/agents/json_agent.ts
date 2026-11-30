@@ -8,7 +8,8 @@ export async function runAgentLoop(
   systemPrompt: string,
   userMessages: ChatMessage[],
   maxRounds = MAX_ROUNDS,
-  toolOutputs?: string[]
+  toolOutputs?: string[],
+  signal?: AbortSignal
 ): Promise<string> {
   const toolsList = registry.listTools().map((t) => ({
     name: t.name,
@@ -37,7 +38,8 @@ When you have the final answer, output it directly without using the JSON block.
   ];
 
   for (let round = 0; round < maxRounds; round++) {
-    const response = await provider.chat(messages);
+    signal?.throwIfAborted();
+    const response = await provider.chat(messages, { signal });
     const content = response.content;
 
     const jsonMatch = content.match(/```json\s*(\{[\s\S]*?\})\s*```/);
@@ -96,7 +98,7 @@ When you have the final answer, output it directly without using the JSON block.
       role: "user",
       content: "Please summarize the tool results and provide the final answer.",
     },
-  ]);
+  ], { signal });
 
   return finalSummaryResponse.content;
 }

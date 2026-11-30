@@ -75,6 +75,7 @@ export async function runAgentLoop(
   systemPrompt: string,
   userMessages: { role: "user" | "assistant"; content: string }[],
   toolOutputs?: string[],
+  signal?: AbortSignal,
 ): Promise<string> {
   if (!isInitialized) {
     await initializeMcpTools();
@@ -88,6 +89,7 @@ export async function runAgentLoop(
   ];
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    signal?.throwIfAborted();
     const response = await groq.chat.completions.create({
       model,
       messages,
@@ -95,7 +97,7 @@ export async function runAgentLoop(
       tool_choice: "auto",
       temperature: DEFAULT_TEMPERATURE,
       ...({ reasoning_effort: "none" } as Record<string, unknown>),
-    });
+    }, { signal });
 
     const choice = response.choices[0];
     const assistantMessage = choice.message;
@@ -177,7 +179,7 @@ export async function runAgentLoop(
       },
     ],
     ...({ reasoning_effort: "none" } as Record<string, unknown>),
-  });
+  }, { signal });
 
   let fallbackContent =
     fallback.choices[0]?.message?.content ||

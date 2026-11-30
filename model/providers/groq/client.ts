@@ -34,7 +34,7 @@ export class GroqProvider implements LLMProvider {
       stream: false,
       temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
       ...({ reasoning_effort: "none" } as Record<string, unknown>),
-    });
+    }, { signal: options?.signal });
 
     let content = response.choices[0]?.message?.content || "";
     content = content.replace(/<think>[\s\S]*?<\/think>/g, "").trim();

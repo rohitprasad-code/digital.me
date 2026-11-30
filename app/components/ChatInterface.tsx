@@ -12,12 +12,14 @@ import {
   Avatar,
   Select,
 } from "@radix-ui/themes";
-import { PaperPlaneIcon } from "@radix-ui/react-icons";
+import { PaperPlaneIcon, StopIcon } from "@radix-ui/react-icons";
 import { Mode } from "./ContextSelector";
 
 type Message = {
   role: "user" | "assistant" | "system";
   content: string;
+  /** Shown in the UI but never sent to the model (greeting, errors, "Stopped"). */
+  uiOnly?: boolean;
 };
 
 interface ChatInterfaceProps {
@@ -31,10 +33,13 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       role: "assistant",
       content:
         "Hello! I'm Rohit's Digital Twin 🚀\nI can tell you about my engineering work, or we can just chat. What would you like to know?",
+      uiOnly: true,
     },
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  // One controller per request; Stop aborts it, which also cancels the server's work.
+  const abortRef = useRef<AbortController | null>(null);
   const [availableModels, setAvailableModels] = useState<
     { id: string; name: string }[]
   >([]);
@@ -104,6 +109,20 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     setInput("");
     setIsLoading(true);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const startedAt = performance.now();
+    let firstByteAt: number | null = null;
+    let assistantMessage = "";
+    let placeholderAdded = false;
+
+    // Replaces the last message without mutating the previous state object.
+    const setLastAssistant = (content: string, uiOnly = false) =>
+      setMessages((prev) => [
+        ...prev.slice(0, -1),
+        { role: "assistant", content, uiOnly },
+      ]);
+
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -118,8 +137,14 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers,
+        signal: controller.signal,
         body: JSON.stringify({
-          messages: [...messages, userMessage],
+          // The model has no memory between requests: the whole conversation is
+          // re-sent each turn. UI-only lines are left out so the model never
+          // sees "Connection interrupted" as something it said.
+          messages: [...messages, userMessage]
+            .filter((m) => !m.uiOnly)
+            .map(({ role, content }) => ({ role, content })),
           mode,
           provider: selectedModel,
         }),
@@ -133,6 +158,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
             role: "assistant",
             content:
               "⚠️ Free tier limit reached. Please authenticate in the panel below to unlock unlimited conversations.",
+            uiOnly: true,
           },
         ]);
         return;
@@ -143,36 +169,54 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       if (!reader) throw new Error("No reader");
 
       const decoder = new TextDecoder();
-      let assistantMessage = "";
       setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
+      placeholderAdded = true;
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        firstByteAt ??= performance.now();
 
-        const chunk = decoder.decode(value);
-        assistantMessage += chunk;
-
-        setMessages((prev) => {
-          const newMessages = [...prev];
-          newMessages[newMessages.length - 1].content = assistantMessage;
-          return newMessages;
-        });
+        // stream: true keeps a multi-byte character (emoji, ₹, Hindi) that is
+        // split across two chunks in the decoder until its last byte arrives,
+        // instead of emitting "\uFFFD" garbage.
+        assistantMessage += decoder.decode(value, { stream: true });
+        setLastAssistant(assistantMessage);
       }
+      assistantMessage += decoder.decode(); // flush any buffered bytes
+      setLastAssistant(assistantMessage);
+
+      const total = performance.now() - startedAt;
+      console.info(
+        `[chat] first byte ${Math.round((firstByteAt ?? performance.now()) - startedAt)}ms, total ${Math.round(total)}ms`,
+      );
 
       if (!isAuthenticated) {
         setFreeMessagesCount((prev) => Math.min(5, prev + 1));
       }
     } catch (error) {
+      if (controller.signal.aborted) {
+        // Keep whatever already arrived; mark the message as cut short.
+        const stopped = assistantMessage
+          ? `${assistantMessage} …(stopped)`
+          : "⏹ Stopped.";
+        if (placeholderAdded) setLastAssistant(stopped, !assistantMessage);
+        else setMessages((prev) => [...prev, { role: "assistant", content: stopped, uiOnly: true }]);
+        console.info(`[chat] stopped after ${Math.round(performance.now() - startedAt)}ms`);
+        return;
+      }
       console.error("Chat error:", error);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: "⚠️ Connection interrupted." },
+        { role: "assistant", content: "⚠️ Connection interrupted.", uiOnly: true },
       ]);
     } finally {
+      abortRef.current = null;
       setIsLoading(false);
     }
   };
+
+  const handleStop = () => abortRef.current?.abort();
 
   if (!mounted) {
     return (
@@ -343,15 +387,29 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
               disabled={isLoading}
             >
               <TextField.Slot pr="1" side="right">
-                <IconButton
-                  size="2"
-                  variant="solid"
-                  color="indigo"
-                  type="submit"
-                  disabled={!input.trim() || isLoading}
-                >
-                  <PaperPlaneIcon />
-                </IconButton>
+                {isLoading ? (
+                  <IconButton
+                    size="2"
+                    variant="solid"
+                    color="red"
+                    type="button"
+                    onClick={handleStop}
+                    aria-label="Stop generating"
+                  >
+                    <StopIcon />
+                  </IconButton>
+                ) : (
+                  <IconButton
+                    size="2"
+                    variant="solid"
+                    color="indigo"
+                    type="submit"
+                    disabled={!input.trim()}
+                    aria-label="Send message"
+                  >
+                    <PaperPlaneIcon />
+                  </IconButton>
+                )}
               </TextField.Slot>
             </TextField.Root>
             <Flex
