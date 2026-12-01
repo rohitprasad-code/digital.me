@@ -14,8 +14,8 @@ export const ollama = new Ollama({
   host: process.env.OLLAMA_HOST || "http://127.0.0.1:11434",
 });
 
-const DEFAULT_CHAT_MODEL = "llama3";
-const DEFAULT_EMBEDDING_MODEL = "nomic-embed-text";
+const DEFAULT_CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || "llama3";
+const DEFAULT_EMBEDDING_MODEL = process.env.OLLAMA_EMBEDDING_MODEL || "nomic-embed-text";
 
 // Ollama's default context is ~2k tokens. Anything longer is silently cut from the
 // middle (it keeps only the first few tokens and the most recent ones), which drops
@@ -55,6 +55,7 @@ export class OllamaProvider implements LLMProvider {
       model: options?.model || DEFAULT_CHAT_MODEL,
       messages,
       stream: false,
+      think: false,
       options: { num_ctx: NUM_CTX, temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
       ...(options?.format ? { format: options.format } : {}),
     });
@@ -71,6 +72,7 @@ export class OllamaProvider implements LLMProvider {
       model: options?.model || DEFAULT_CHAT_MODEL,
       messages,
       stream: true,
+      think: false,
       options: { num_ctx: NUM_CTX, temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
     });
 
@@ -95,21 +97,8 @@ export class OllamaEmbeddingProvider implements EmbeddingProvider {
 
   async embedBatch(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
-    const limit = 5;
-    const results: number[][] = [];
-    for (let i = 0; i < texts.length; i += limit) {
-      const chunk = texts.slice(i, i + limit);
-      const chunkResults = await Promise.all(
-        chunk.map(async (text) => {
-          const response = await ollama.embeddings({
-            model: DEFAULT_EMBEDDING_MODEL,
-            prompt: text,
-          });
-          return response.embedding;
-        })
-      );
-      results.push(...chunkResults);
-    }
-    return results;
+    // /api/embed takes a list, so the whole batch is one request.
+    const response = await ollama.embed({ model: DEFAULT_EMBEDDING_MODEL, input: texts });
+    return response.embeddings;
   }
 }

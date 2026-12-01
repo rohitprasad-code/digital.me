@@ -9,6 +9,7 @@ import {
   type ChatTurn,
   type PromptChunk,
 } from "@/model/prompts/chat_prompt";
+import { REASONING_NOTE, needsReasoning, stripThinking } from "@/model/prompts/reasoning";
 import { VectorStore } from "@/memory/vector_store";
 import { MemoryRouter, getCategoryForMemoryType } from "@/memory/router";
 import { runAgentLoop } from "@/model/agents/groq_agent";
@@ -289,9 +290,24 @@ export async function POST(req: NextRequest) {
     );
     // One builder for every request: static system prompt with <profile>,
     // earlier turns unchanged, then <context> and <question> on the last turn.
+    // Multi-step questions (dates, totals, comparisons) get a <thinking> step;
+    // everything else skips it, since it costs tokens and latency.
+    const reasoningNote = needsReasoning(messages[messages.length - 1]?.content ?? "") ? REASONING_NOTE : undefined;
+    const withReasoning = (note?: string) =>
+      [reasoningNote, note].filter(Boolean).join("\n\n") || undefined;
     const turnMessages = (note?: string) =>
-      buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note }).messages;
-    const prompt = buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation });
+      buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: withReasoning(note) }).messages;
+    const prompt = buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: reasoningNote });
+    // Every model reply passes through here, so reasoning never reaches the
+    // grounding check, the logs or the user.
+    const generate = <T,>(fn: () => Promise<T>): Promise<T> =>
+      generate(fn).then((r) =>
+        typeof r === "string"
+          ? (stripThinking(r) as T)
+          : r && typeof r === "object" && "content" in r && typeof r.content === "string"
+            ? { ...r, content: stripThinking(r.content) }
+            : r,
+      );
     const systemPrompt = prompt.system;
     const conversationMessages = prompt.messages;
 
@@ -337,7 +353,7 @@ export async function POST(req: NextRequest) {
     if (isGroqProvider) {
       try {
         const toolOutputs: string[] = [];
-        let agentResponse = await timer.time("generate", () =>
+        let agentResponse = await generate(() =>
           runAgentLoop(systemPrompt, conversationMessages, toolOutputs, signal),
         );
         ranAgent = true;
@@ -369,7 +385,7 @@ export async function POST(req: NextRequest) {
             );
             const correctiveMessages = turnMessages(groundingWarning(grounding.feedback));
             const correctiveToolOutputs: string[] = [];
-            agentResponse = await timer.time("generate", () =>
+            agentResponse = await generate(() =>
               runAgentLoop(systemPrompt, correctiveMessages, correctiveToolOutputs, signal),
             );
             const correctiveVerificationContext = buildGroundingContext(
@@ -405,7 +421,7 @@ export async function POST(req: NextRequest) {
         try {
           const llmProvider = getLLMProvider(selectedProvider);
           const toolOutputs: string[] = [];
-          let agentResponse = await timer.time("generate", () =>
+          let agentResponse = await generate(() =>
             runJsonAgentLoop(llmProvider, systemPrompt, conversationMessages, undefined, toolOutputs, signal),
           );
           ranAgent = true;
@@ -437,7 +453,7 @@ export async function POST(req: NextRequest) {
               );
               const correctiveMessages = turnMessages(groundingWarning(grounding.feedback));
               const correctiveToolOutputs: string[] = [];
-              agentResponse = await timer.time("generate", () =>
+              agentResponse = await generate(() =>
                 runJsonAgentLoop(llmProvider, systemPrompt, correctiveMessages, undefined, correctiveToolOutputs, signal),
               );
               const correctiveVerificationContext = buildGroundingContext(
@@ -480,7 +496,7 @@ export async function POST(req: NextRequest) {
           },
           ...conversationMessages,
         ];
-        const res = await timer.time("generate", () =>
+        const res = await generate(() =>
           llmProvider.chat(allMessages, { signal }),
         );
         let fallbackResponse = res.content;
@@ -510,7 +526,7 @@ export async function POST(req: NextRequest) {
               { role: "system" as const, content: systemPrompt },
               ...turnMessages(groundingWarning(grounding.feedback)),
             ];
-            const correctedRes = await timer.time("generate", () =>
+            const correctedRes = await generate(() =>
               llmProvider.chat(correctionMessages, { signal }),
             );
             fallbackResponse = correctedRes.content;
