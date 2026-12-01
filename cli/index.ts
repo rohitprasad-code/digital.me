@@ -25,7 +25,10 @@ program
     "Context mode: recruiter, social, or default (auto-detect if omitted)",
   )
   .action((options) => {
-    const apiUrl = options.url || process.env.DIGITAL_ME_API_URL;
+    const apiUrl =
+      options.url ||
+      process.env.DIGITAL_ME_API_URL ||
+      "http://localhost:7001/api/chat";
     startChat(apiUrl, options.mode);
   });
 
