@@ -1,0 +1,29 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`buildPrompt > lays out history, then <context> and <question> on the last turn 1`] = `
+[
+  {
+    "content": "Hi",
+    "role": "user",
+  },
+  {
+    "content": "Hello!",
+    "role": "assistant",
+  },
+  {
+    "content": "<context>
+<chunk id="a1" source="resume.pdf">
+Experience: Product Engineer at TCS (Nov 2024 - Present)
+</chunk>
+<chunk id="b2" source="me.json">
+Skills: TypeScript, "Python"
+</chunk>
+</context>
+
+<question>
+Where do you work?
+</question>",
+    "role": "user",
+  },
+]
+`;

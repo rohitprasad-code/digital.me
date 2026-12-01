@@ -66,6 +66,7 @@ Analyze each claim in the response carefully.
 Guidelines:
 - Do not flag natural conversational bridge assumptions as unsafe (e.g., assuming the user is on their Mac/computer when the context shows active desktop apps like 'Brave Browser', or using default pronouns/names).
 - Only flag concrete factual contradictions or entirely unsupported specific external facts (like claiming a job, project, or sport activity not supported by the context).
+- Statements about what the assistant can help with are not factual claims: declining an off-topic request ("I can only talk about my work and life"), saying information isn't available ("I don't have that in my records"), or suggesting another topic is SAFE, as long as any facts it mentions are supported.
 - Names, places, numbers or companies that come from the User's Question are not hallucinations when the response repeats them to deny or correct them (e.g., "I work in Pune, not Bangalore" or "I haven't worked at Infosys"). Only the response's own positive claims must be supported by the Context.
 
 Context:
