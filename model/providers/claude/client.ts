@@ -6,8 +6,22 @@ import type {
   ChatResponse,
 } from "../provider";
 
+import { createModelSelector } from "../model_selector";
+
 // Claude has no embeddings API, so embeddings stay on the other providers.
-const DEFAULT_MODEL = process.env.CLAUDE_CHAT_MODEL || "claude-opus-5-5";
+export const claudeModelSelector = createModelSelector({
+  provider: "claude",
+  envVars: ["CLAUDE_CHAT_MODEL"],
+  fallback: "claude-opus-5-5",
+  preferred: [/^claude-opus-/],
+  async listModels() {
+    const models = [];
+    for await (const m of getClaudeClient().models.list()) {
+      models.push({ id: m.id, createdAt: Date.parse(m.created_at) });
+    }
+    return models;
+  },
+});
 type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 const EFFORT = (process.env.CLAUDE_EFFORT || "medium") as Effort;
 const MAX_TOKENS = 16000;
@@ -29,7 +43,11 @@ function getClaudeClient(): Anthropic {
  * The shared ChatMessage list may hold several system messages; Claude takes
  * one top-level system prompt and a user/assistant history starting with user.
  */
-function toClaudeRequest(messages: ChatMessage[], options?: ChatOptions) {
+function toClaudeRequest(
+  model: string,
+  messages: ChatMessage[],
+  options?: ChatOptions,
+) {
   const systemParts = messages
     .filter((m) => m.role === "system")
     .map((m) => m.content);
@@ -45,15 +63,16 @@ function toClaudeRequest(messages: ChatMessage[], options?: ChatOptions) {
   while (history.length && history[0].role !== "user") history.shift();
 
   return {
-    model: options?.model || DEFAULT_MODEL,
+    model,
     max_tokens: MAX_TOKENS,
     // Thinking is always on for this model; effort sets how much. No
     // temperature: current Claude models reject sampling parameters.
     output_config: { effort: EFFORT },
     ...(systemParts.length ? { system: systemParts.join("\n\n") } : {}),
     messages: history,
-    betas: [FALLBACK_BETA],
-    fallbacks: "default" as const,
+    ...(/^claude-(opus|sonnet|fable|mythos)-/.test(model)
+      ? { betas: [FALLBACK_BETA], fallbacks: "default" as const }
+      : {}),
   };
 }
 
@@ -77,7 +96,7 @@ export class ClaudeProvider implements LLMProvider {
   ): Promise<ChatResponse> {
     const client = getClaudeClient();
     const response = await client.beta.messages.create(
-      toClaudeRequest(messages, options),
+      toClaudeRequest(await claudeModelSelector.resolve(options?.model), messages, options),
       { signal: options?.signal },
     );
     return { content: textOf(response) };
@@ -89,7 +108,7 @@ export class ClaudeProvider implements LLMProvider {
   ): AsyncIterable<string> {
     const client = getClaudeClient();
     const stream = client.beta.messages.stream(
-      toClaudeRequest(messages, options),
+      toClaudeRequest(await claudeModelSelector.resolve(options?.model), messages, options),
       { signal: options?.signal },
     );
     for await (const event of stream) {
@@ -105,8 +124,6 @@ export class ClaudeProvider implements LLMProvider {
   }
 
   async healthCheck(): Promise<void> {
-    // Looks the model up instead of generating text, so health checks
-    // (run on every portfolio page view) cost no tokens.
-    await getClaudeClient().models.retrieve(DEFAULT_MODEL);
+    await claudeModelSelector.verify();
   }
 }

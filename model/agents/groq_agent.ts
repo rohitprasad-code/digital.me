@@ -15,14 +15,13 @@ import {
   initializeMcpTools,
   isInitialized,
 } from "../registry/tools";
-import Groq from "groq-sdk";
 import { DEFAULT_TEMPERATURE } from "../providers/provider";
 import { logger } from "../../utils/logger";
 import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
 } from "groq-sdk/resources/chat/completions";
-import { getBestGroqModel } from "../providers/groq/model_selector";
+import { getGroqClient, groqModelSelector } from "../providers/groq/model_selector";
 
 const MAX_TOOL_ROUNDS = 5; // safety limit to prevent infinite loops
 const DEFAULT_TOOL_TIMEOUT_MS = 10000; // 10 seconds timeout per tool execution
@@ -55,18 +54,6 @@ async function runWithLimit<T>(tasks: (() => Promise<T>)[], limit: number): Prom
   return results;
 }
 
-function getGroqClient(): Groq {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "GROQ_API_KEY is not set. Get one from https://console.groq.com/keys",
-    );
-  }
-  // maxRetries: 0 — the SDK's own retries sleep silently for the server's
-  // retry-after (31 s observed). utils/retry.ts retries visibly instead.
-  return new Groq({ apiKey, maxRetries: 0 });
-}
-
 /**
  * Runs the agent loop with tool calling support.
  *
@@ -84,7 +71,7 @@ export async function runAgentLoop(
     await initializeMcpTools();
   }
   const groq = getGroqClient();
-  const model = await getBestGroqModel(groq);
+  const model = await groqModelSelector.resolve();
 
   const messages: ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt },

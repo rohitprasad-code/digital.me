@@ -9,12 +9,27 @@ import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
 import { getEncoding } from "js-tiktoken";
 import { log } from "../../../utils/logger";
+import { createModelSelector } from "../model_selector";
 
 export const ollama = new Ollama({
   host: process.env.OLLAMA_HOST || "http://127.0.0.1:11434",
 });
 
-const DEFAULT_CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || "llama3";
+export const ollamaModelSelector = createModelSelector({
+  provider: "ollama",
+  envVars: ["OLLAMA_CHAT_MODEL"],
+  fallback: "llama3",
+  preferred: [/llama3\.3/i, /qwen3/i, /llama3\.1/i, /llama3/i, /mistral/i, /gemma/i],
+  async listModels() {
+    const { models } = await ollama.list();
+    return models.map((m) => ({
+      id: m.name,
+      aliases: m.name.endsWith(":latest") ? [m.name.slice(0, -":latest".length)] : [],
+      eligible: !/embed/i.test(m.name),
+      createdAt: new Date(m.modified_at).getTime(),
+    }));
+  },
+});
 const DEFAULT_EMBEDDING_MODEL = process.env.OLLAMA_EMBEDDING_MODEL || "nomic-embed-text";
 
 // Ollama's default context is ~2k tokens. Anything longer is silently cut from the
@@ -52,7 +67,7 @@ export class OllamaProvider implements LLMProvider {
         })
       : ollama;
     const response = await client.chat({
-      model: options?.model || DEFAULT_CHAT_MODEL,
+      model: await ollamaModelSelector.resolve(options?.model),
       messages,
       stream: false,
       think: false,
@@ -69,7 +84,7 @@ export class OllamaProvider implements LLMProvider {
   ): AsyncIterable<string> {
     checkFits(messages);
     const response = await ollama.chat({
-      model: options?.model || DEFAULT_CHAT_MODEL,
+      model: await ollamaModelSelector.resolve(options?.model),
       messages,
       stream: true,
       think: false,
@@ -82,7 +97,7 @@ export class OllamaProvider implements LLMProvider {
   }
 
   async healthCheck(): Promise<void> {
-    await ollama.list();
+    await ollamaModelSelector.verify();
   }
 }
 
