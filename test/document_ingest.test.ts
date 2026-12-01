@@ -21,6 +21,11 @@ class MemoryStore {
     this.docs.push(doc);
     return doc;
   }
+  async addDocumentsWithEmbeddings(rows: { content: string; embedding: number[]; metadata: Record<string, unknown> }[]) {
+    const out: Document[] = [];
+    for (const r of rows) out.push(await this.addDocumentWithEmbedding(r.content, r.embedding, r.metadata));
+    return out;
+  }
   async deleteDocuments(ids: string[]) {
     this.docs = this.docs.filter((d) => !ids.includes(d.id));
   }
@@ -139,7 +144,7 @@ describe("ingestDocument versioning", () => {
     const before = env.store.docs.map((d) => d.id);
     const store = env.store;
     const pipeline = new EmbeddingPipeline(store as unknown as VectorStore);
-    vi.spyOn(pipeline, "syncDocument").mockResolvedValue(null);
+    vi.spyOn(pipeline, "syncDocuments").mockImplementation(async (batch) => batch.map(() => null));
     const out = await ingestDocument(RESUME_TEXT + " v2", "resume.pdf", pipeline, env.llm as unknown as LLMProvider);
     expect(out).toBe("partial");
     expect(store.docs.map((d) => d.id)).toEqual(before);
