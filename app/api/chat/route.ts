@@ -290,9 +290,9 @@ export async function POST(req: NextRequest) {
 
     // Static per mode: nothing per-request goes in here, so the system prompt
     // (and the tool schemas sent before it) stay a cacheable prefix.
-    const systemPrompt =
-      getSystemPrompt(detectedMode) +
-      "\n\nIMPORTANT: Keep your response short, direct, and on-point (maximum 1-2 sentences). Avoid writing long paragraphs.";
+    // Length rules live in each mode's prompt; a global "max 1-2 sentences"
+    // here used to override the recruiter mode's own rule.
+    const systemPrompt = getSystemPrompt(detectedMode);
 
     // Extract user/assistant messages (exclude any prior system messages)
     const baseConversation: ChatTurn[] = messages.map(
