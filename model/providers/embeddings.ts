@@ -1,103 +1,48 @@
+import { runWithFallback, preferFirst, type ProviderEntry } from "./fallback";
+
 export interface EmbeddingProvider {
   embed(text: string): Promise<number[]>;
   embedBatch?(texts: string[]): Promise<number[][]>;
 }
 
+/* eslint-disable @typescript-eslint/no-require-imports */
+const LOADERS: { name: string; load: () => EmbeddingProvider }[] = [
+  { name: "groq", load: () => new (require("./groq/client").GroqEmbeddingProvider)() },
+  { name: "gemini", load: () => new (require("./gemini/client").GeminiEmbeddingProvider)() },
+  { name: "ollama", load: () => new (require("./ollama/client").OllamaEmbeddingProvider)() },
+];
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+const _instances = new Map<string, EmbeddingProvider>();
+const ENTRIES: ProviderEntry<EmbeddingProvider>[] = LOADERS.map(({ name, load }) => ({
+  name,
+  get: () => {
+    let instance = _instances.get(name);
+    if (!instance) {
+      instance = load();
+      _instances.set(name, instance);
+    }
+    return instance;
+  },
+}));
+
 class FallbackEmbeddingProvider implements EmbeddingProvider {
-  private providers: { name: string; getProvider: () => EmbeddingProvider }[];
+  private providers: ProviderEntry<EmbeddingProvider>[];
 
-  constructor(preferredName: string) {
-    let groqInstance: EmbeddingProvider | null = null;
-    let geminiInstance: EmbeddingProvider | null = null;
-    let ollamaInstance: EmbeddingProvider | null = null;
-
-    const allProviders = [
-      {
-        name: "groq",
-        getProvider: (): EmbeddingProvider => {
-          if (!groqInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { GroqEmbeddingProvider } = require("./groq/client");
-            groqInstance = new GroqEmbeddingProvider();
-          }
-          return groqInstance!;
-        },
-      },
-      {
-        name: "gemini",
-        getProvider: (): EmbeddingProvider => {
-          if (!geminiInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { GeminiEmbeddingProvider } = require("./gemini/client");
-            geminiInstance = new GeminiEmbeddingProvider();
-          }
-          return geminiInstance!;
-        },
-      },
-      {
-        name: "ollama",
-        getProvider: (): EmbeddingProvider => {
-          if (!ollamaInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { OllamaEmbeddingProvider } = require("./ollama/client");
-            ollamaInstance = new OllamaEmbeddingProvider();
-          }
-          return ollamaInstance!;
-        },
-      },
-    ];
-
-    const preferred = allProviders.find((p) => p.name === preferredName);
-    const rest = allProviders.filter((p) => p.name !== preferredName);
-    this.providers = preferred ? [preferred, ...rest] : allProviders;
+  constructor(preferred: string) {
+    this.providers = preferFirst(ENTRIES, preferred);
   }
 
-  async embed(text: string): Promise<number[]> {
-    let lastError: unknown = null;
-    for (const p of this.providers) {
-      try {
-        const providerInstance = p.getProvider();
-        return await providerInstance.embed(text);
-      } catch (err) {
-        console.warn(
-          `Embedding provider "${p.name}" failed: ${
-            err instanceof Error ? err.message : String(err)
-          }. Trying fallback...`
-        );
-        lastError = err;
-      }
-    }
-    throw new Error(
-      `All embedding providers failed. Last error: ${
-        lastError instanceof Error ? lastError.message : String(lastError)
-      }`
-    );
+  embed(text: string): Promise<number[]> {
+    return runWithFallback(this.providers, (p) => p.embed(text), { kind: "embed" });
   }
 
   async embedBatch(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
-    let lastError: unknown = null;
-    for (const p of this.providers) {
-      try {
-        const providerInstance = p.getProvider();
-        if (providerInstance.embedBatch) {
-          return await providerInstance.embedBatch(texts);
-        }
-        // Fallback if not natively supported: map concurrently
-        return await Promise.all(texts.map((t) => providerInstance.embed(t)));
-      } catch (err) {
-        console.warn(
-          `Embedding provider "${p.name}" batch failed: ${
-            err instanceof Error ? err.message : String(err)
-          }. Trying fallback...`
-        );
-        lastError = err;
-      }
-    }
-    throw new Error(
-      `All embedding providers failed for batch. Last error: ${
-        lastError instanceof Error ? lastError.message : String(lastError)
-      }`
+    return runWithFallback(
+      this.providers,
+      (p) => (p.embedBatch ? p.embedBatch(texts) : Promise.all(texts.map((t) => p.embed(t)))),
+      { kind: "embed" },
     );
   }
 }

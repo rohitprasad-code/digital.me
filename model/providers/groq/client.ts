@@ -1,4 +1,3 @@
-import Groq from "groq-sdk";
 import type {
   LLMProvider,
   ChatMessage,
@@ -7,19 +6,7 @@ import type {
 } from "../provider";
 import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
-import { getBestGroqModel } from "./model_selector";
-
-function getGroqClient(): Groq {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "GROQ_API_KEY is not set. Get one from https://console.groq.com/keys",
-    );
-  }
-  // maxRetries: 0 — the SDK's own retries sleep silently for the server's
-  // retry-after (31 s observed). utils/retry.ts retries visibly instead.
-  return new Groq({ apiKey, maxRetries: 0 });
-}
+import { getGroqClient, groqModelSelector } from "./model_selector";
 
 export class GroqProvider implements LLMProvider {
   async chat(
@@ -28,7 +15,7 @@ export class GroqProvider implements LLMProvider {
   ): Promise<ChatResponse> {
     const groq = getGroqClient();
     const modelName =
-      options?.model || (await getBestGroqModel(groq));
+      await groqModelSelector.resolve(options?.model);
 
     const response = await groq.chat.completions.create({
       messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
@@ -53,7 +40,7 @@ export class GroqProvider implements LLMProvider {
   ): AsyncIterable<string> {
     const groq = getGroqClient();
     const modelName =
-      options?.model || (await getBestGroqModel(groq));
+      await groqModelSelector.resolve(options?.model);
 
     const stream = await groq.chat.completions.create({
       messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
@@ -72,15 +59,7 @@ export class GroqProvider implements LLMProvider {
   }
 
   async healthCheck(): Promise<void> {
-    const groq = getGroqClient();
-    const modelName = await getBestGroqModel(groq);
-
-    // Lightweight call to verify connectivity
-    await groq.chat.completions.create({
-      messages: [{ role: "user", content: "ping" }],
-      model: modelName,
-      max_tokens: 5,
-    });
+    await groqModelSelector.verify();
   }
 }
 

@@ -7,6 +7,7 @@ import type {
 } from "../provider";
 import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
+import { resolveGeminiModel, geminiModelSelector } from "./model_selector";
 
 function getGenAI(): GoogleGenerativeAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -18,7 +19,6 @@ function getGenAI(): GoogleGenerativeAI {
   return new GoogleGenerativeAI(apiKey);
 }
 
-const DEFAULT_MODEL = "gemini-2.0-flash";
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
 
 /**
@@ -54,7 +54,7 @@ export class GeminiProvider implements LLMProvider {
   ): Promise<ChatResponse> {
     const genAI = getGenAI();
     const modelName =
-      options?.model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
+      await resolveGeminiModel(options?.model);
     const { systemInstruction, history } = toGeminiMessages(messages);
 
     const model = genAI.getGenerativeModel({
@@ -86,7 +86,7 @@ export class GeminiProvider implements LLMProvider {
   ): AsyncIterable<string> {
     const genAI = getGenAI();
     const modelName =
-      options?.model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
+      await resolveGeminiModel(options?.model);
     const { systemInstruction, history } = toGeminiMessages(messages);
 
     const model = genAI.getGenerativeModel({
@@ -108,12 +108,8 @@ export class GeminiProvider implements LLMProvider {
   }
 
   async healthCheck(): Promise<void> {
-    const genAI = getGenAI();
-    const modelName = process.env.GEMINI_MODEL || DEFAULT_MODEL;
-    const model = genAI.getGenerativeModel({ model: modelName });
-
-    // Lightweight call to verify connectivity
-    await model.generateContent("ping");
+    if (!process.env.GEMINI_API_KEY) getGenAI(); // throws the setup hint
+    await geminiModelSelector.verify();
   }
 }
 

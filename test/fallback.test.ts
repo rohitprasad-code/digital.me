@@ -1,0 +1,135 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  runWithFallback,
+  streamWithFallback,
+  preferFirst,
+  isPersistentFailure,
+  isCoolingDown,
+  resetCooldowns,
+  type ProviderEntry,
+} from "../model/providers/fallback";
+
+type Fn = () => Promise<string>;
+const entries = (fns: Record<string, Fn>): ProviderEntry<Fn>[] =>
+  Object.entries(fns).map(([name, fn]) => ({ name, get: () => fn }));
+const httpError = (status: number, message = `HTTP ${status}`) =>
+  Object.assign(new Error(message), { status });
+
+beforeEach(() => {
+  resetCooldowns();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("isPersistentFailure", () => {
+  it("flags auth, billing and missing-model errors, not transient ones", () => {
+    expect(isPersistentFailure(httpError(401))).toBe(true);
+    expect(isPersistentFailure(httpError(404))).toBe(true);
+    expect(isPersistentFailure(httpError(400, "Your credit balance is too low"))).toBe(true);
+    expect(isPersistentFailure(httpError(429, "You exceeded your current quota"))).toBe(true);
+    expect(isPersistentFailure(httpError(429, "rate limited, retry soon"))).toBe(false);
+    expect(isPersistentFailure(httpError(400, "messages: field required"))).toBe(false);
+    expect(isPersistentFailure(httpError(503))).toBe(false);
+    expect(isPersistentFailure(new Error("fetch failed"))).toBe(false);
+  });
+});
+
+describe("runWithFallback", () => {
+  it("returns the first success and cools down a persistently failing provider", async () => {
+    const dead = vi.fn(async () => { throw httpError(401); });
+    const live = vi.fn(async () => "ok");
+    const providers = entries({ dead, live });
+
+    expect(await runWithFallback(providers, (fn) => fn(), { kind: "chat" })).toBe("ok");
+    expect(isCoolingDown("chat", "dead")).toBe(true);
+    expect(isCoolingDown("embed", "dead")).toBe(false); // cooldowns are per kind
+
+    await runWithFallback(providers, (fn) => fn(), { kind: "chat" });
+    expect(dead).toHaveBeenCalledTimes(1); // skipped on the second request
+    expect(live).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not cool down after a transient failure", async () => {
+    const flaky = vi.fn(async () => { throw httpError(503); });
+    await runWithFallback(entries({ flaky, live: async () => "ok" }), (fn) => fn(), { kind: "chat" });
+    expect(isCoolingDown("chat", "flaky")).toBe(false);
+  });
+
+  it("still tries cooling providers when every provider is cooling", async () => {
+    let fixed = false;
+    const only = vi.fn(async () => {
+      if (!fixed) throw httpError(401);
+      return "recovered";
+    });
+    const providers = entries({ only });
+    await expect(runWithFallback(providers, (fn) => fn(), { kind: "chat" })).rejects.toThrow(
+      "All LLM providers failed for chat",
+    );
+    fixed = true; // e.g. a new key was set
+    expect(await runWithFallback(providers, (fn) => fn(), { kind: "chat" })).toBe("recovered");
+    expect(isCoolingDown("chat", "only")).toBe(false);
+  });
+
+  it("stops at a cancelled request instead of calling the next provider", async () => {
+    const next = vi.fn(async () => "should not run");
+    const abort = Object.assign(new Error("aborted"), { name: "AbortError" });
+    await expect(
+      runWithFallback(
+        entries({ first: async () => { throw abort; }, next }),
+        (fn) => fn(),
+        { kind: "chat", isAbort: (e) => e === abort },
+      ),
+    ).rejects.toBe(abort);
+    expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe("streamWithFallback", () => {
+  async function collect(it: AsyncIterable<string>) {
+    const out: string[] = [];
+    for await (const chunk of it) out.push(chunk);
+    return out;
+  }
+
+  type Open = () => AsyncIterable<string>;
+  const streams = (opens: Record<string, Open>): ProviderEntry<Open>[] =>
+    Object.entries(opens).map(([name, open]) => ({ name, get: () => open }));
+
+  it("falls back when a provider fails before its first chunk", async () => {
+    const out = await collect(
+      streamWithFallback(
+        streams({
+          broken: async function* () { throw httpError(401); },
+          live: async function* () { yield "a"; yield "b"; },
+        }),
+        (open) => open(),
+        { kind: "chat" },
+      ),
+    );
+    expect(out).toEqual(["a", "b"]);
+  });
+
+  it("does not switch providers mid-reply", async () => {
+    const backup = vi.fn(async function* () { yield "other answer"; });
+    const run = collect(
+      streamWithFallback(
+        streams({
+          partial: async function* () { yield "half"; throw httpError(503); },
+          backup,
+        }),
+        (open) => open(),
+        { kind: "chat" },
+      ),
+    );
+    await expect(run).rejects.toThrow("HTTP 503");
+    expect(backup).not.toHaveBeenCalled();
+  });
+});
+
+describe("preferFirst", () => {
+  it("moves the preferred provider to the front, keeping the rest in order", () => {
+    const names = preferFirst(entries({ a: async () => "", b: async () => "", c: async () => "" }), "c")
+      .map((p) => p.name);
+    expect(names).toEqual(["c", "a", "b"]);
+  });
+});

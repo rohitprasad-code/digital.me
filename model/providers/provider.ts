@@ -1,4 +1,10 @@
-import { withRetry, logRetry, getStatus } from "../../utils/retry";
+import { withRetry, logRetry } from "../../utils/retry";
+import {
+  runWithFallback,
+  streamWithFallback,
+  preferFirst,
+  type ProviderEntry,
+} from "./fallback";
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -41,193 +47,89 @@ export interface LLMProvider {
   healthCheck(): Promise<void>;
 }
 
-export const AVAILABLE_PROVIDERS = [
-  { id: "claude", name: "Claude (Anthropic)" },
-  { id: "groq", name: "Groq (Fast)" },
-  { id: "gemini", name: "Gemini (Google)" },
-  { id: "ollama", name: "Ollama (Local)" },
+/* eslint-disable @typescript-eslint/no-require-imports */
+const REGISTRY: { id: string; name: string; load: () => LLMProvider }[] = [
+  { id: "claude", name: "Claude (Anthropic)", load: () => new (require("./claude/client").ClaudeProvider)() },
+  { id: "groq", name: "Groq (Fast)", load: () => new (require("./groq/client").GroqProvider)() },
+  { id: "gemini", name: "Gemini (Google)", load: () => new (require("./gemini/client").GeminiProvider)() },
+  { id: "ollama", name: "Ollama (Local)", load: () => new (require("./ollama/client").OllamaProvider)() },
 ];
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+export const AVAILABLE_PROVIDERS = REGISTRY.map(({ id, name }) => ({ id, name }));
+
+const _instances = new Map<string, LLMProvider>();
+
+export function getSingleProvider(id: string): LLMProvider {
+  let instance = _instances.get(id);
+  if (!instance) {
+    const entry = REGISTRY.find((p) => p.id === id);
+    if (!entry) throw new Error(`Unknown LLM provider "${id}"`);
+    instance = entry.load();
+    _instances.set(id, instance);
+  }
+  return instance;
+}
+
+const HEALTH_TTL = 60 * 1000;
+const _health = new Map<string, { at: number; result: Promise<void> }>();
+
+export function checkProviderHealth(id: string): Promise<void> {
+  const cached = _health.get(id);
+  if (cached && Date.now() - cached.at < HEALTH_TTL) return cached.result;
+  const result = getSingleProvider(id).healthCheck();
+  result.catch(() => {}); // a cached rejection must not count as unhandled
+  _health.set(id, { at: Date.now(), result });
+  return result;
+}
+
+const ENTRIES: ProviderEntry<LLMProvider>[] = REGISTRY.map(({ id }) => ({
+  name: id,
+  get: () => getSingleProvider(id),
+}));
 
 class FallbackLLMProvider implements LLMProvider {
-  private providers: { name: string; getProvider: () => LLMProvider }[];
+  private providers: ProviderEntry<LLMProvider>[];
 
-  constructor(preferredName: string) {
-    let claudeInstance: LLMProvider | null = null;
-    let groqInstance: LLMProvider | null = null;
-    let geminiInstance: LLMProvider | null = null;
-    let ollamaInstance: LLMProvider | null = null;
-
-    const allProviders = [
-      {
-        name: "claude",
-        getProvider: () => {
-          if (!claudeInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { ClaudeProvider } = require("./claude/client");
-            claudeInstance = new ClaudeProvider();
-          }
-          return claudeInstance as LLMProvider;
-        },
-      },
-      {
-        name: "groq",
-        getProvider: () => {
-          if (!groqInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { GroqProvider } = require("./groq/client");
-            groqInstance = new GroqProvider();
-          }
-          return groqInstance as LLMProvider;
-        },
-      },
-      {
-        name: "gemini",
-        getProvider: () => {
-          if (!geminiInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { GeminiProvider } = require("./gemini/client");
-            geminiInstance = new GeminiProvider();
-          }
-          return geminiInstance as LLMProvider;
-        },
-      },
-      {
-        name: "ollama",
-        getProvider: () => {
-          if (!ollamaInstance) {
-            // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const { OllamaProvider } = require("./ollama/client");
-            ollamaInstance = new OllamaProvider();
-          }
-          return ollamaInstance as LLMProvider;
-        },
-      },
-    ];
-
-    const preferred = allProviders.find((p) => p.name === preferredName);
-    const rest = allProviders.filter((p) => p.name !== preferredName);
-    this.providers = preferred ? [preferred, ...rest] : allProviders;
+  constructor(preferred: string) {
+    this.providers = preferFirst(ENTRIES, preferred);
   }
 
-  async chat(
-    messages: ChatMessage[],
-    options?: ChatOptions,
-  ): Promise<ChatResponse> {
-    let lastError: unknown = null;
-    for (const p of this.providers) {
-      try {
-        const providerInstance = p.getProvider();
-        // Temporary failures (429, 5xx, timeouts) are retried on the same
-        // provider first; anything else, or a long retry-after, falls through.
-        return await withRetry(() => providerInstance.chat(messages, options), {
+  chat(messages: ChatMessage[], options?: ChatOptions): Promise<ChatResponse> {
+    return runWithFallback(
+      this.providers,
+      (p, name) =>
+        withRetry(() => p.chat(messages, options), {
           signal: options?.signal,
-          onRetry: logRetry(p.name),
-        });
-      } catch (err) {
-        // A cancelled request must not fall through to the next provider:
-        // that would start a brand-new paid call nobody is waiting for.
-        if (isAbortError(err, options?.signal)) throw err;
-        const status = getStatus(err);
-        console.warn(
-          `LLM fallback: "${p.name}" failed${status ? ` (HTTP ${status})` : ""}: ${
-            (err instanceof Error ? err.message : String(err)).slice(0, 160)
-          }. Trying next provider...`,
-        );
-        lastError = err;
-      }
-    }
-    throw new Error(
-      `All LLM providers failed for chat. Last error: ${
-        lastError instanceof Error ? lastError.message : String(lastError)
-      }`,
+          onRetry: logRetry(name),
+        }),
+      { kind: "chat", signal: options?.signal, isAbort: (e) => isAbortError(e, options?.signal) },
     );
   }
 
-  async *chatStream(
-    messages: ChatMessage[],
-    options?: ChatOptions,
-  ): AsyncIterable<string> {
-    let success = false;
-    let lastError: unknown = null;
-
-    for (const p of this.providers) {
-      try {
-        const providerInstance = p.getProvider();
-        const stream = providerInstance.chatStream(messages, options);
-        
-        const iterator = stream[Symbol.asyncIterator]();
-        const firstResult = await iterator.next();
-        
-        if (!firstResult.done) {
-          yield firstResult.value;
-          
-          let result = await iterator.next();
-          while (!result.done) {
-            yield result.value;
-            result = await iterator.next();
-          }
-        }
-        success = true;
-        break;
-      } catch (err) {
-        console.warn(
-          `LLM provider "${p.name}" chatStream failed: ${
-            err instanceof Error ? err.message : String(err)
-          }. Trying fallback...`,
-        );
-        lastError = err;
-      }
-    }
-
-    if (!success) {
-      throw new Error(
-        `All LLM providers failed for chatStream. Last error: ${
-          lastError instanceof Error ? lastError.message : String(lastError)
-        }`,
-      );
-    }
+  chatStream(messages: ChatMessage[], options?: ChatOptions): AsyncIterable<string> {
+    return streamWithFallback(this.providers, (p) => p.chatStream(messages, options), {
+      kind: "chat",
+      signal: options?.signal,
+      isAbort: (e) => isAbortError(e, options?.signal),
+    });
   }
 
   async healthCheck(): Promise<void> {
-    let healthy = false;
-    let lastError: unknown = null;
-    for (const p of this.providers) {
-      try {
-        const providerInstance = p.getProvider();
-        await providerInstance.healthCheck();
-        healthy = true;
-        break;
-      } catch (err) {
-        lastError = err;
-      }
-    }
-    if (!healthy) {
-      throw new Error(
-        `No healthy LLM providers found. Last error: ${
-          lastError instanceof Error ? lastError.message : String(lastError)
-        }`,
-      );
-    }
+    await runWithFallback(this.providers, (_p, name) => checkProviderHealth(name), {
+      kind: "chat",
+    });
   }
 }
 
-let _cachedProvider: LLMProvider | null = null;
-let _currentProviderName: string | null = null;
+const _fallbacks = new Map<string, LLMProvider>();
 
 export function getLLMProvider(providerName?: string): LLMProvider {
-  const provider = (
-    providerName ||
-    process.env.LLM_PROVIDER ||
-    "groq"
-  ).toLowerCase();
-
-  // Return cached if it's the same provider
-  if (_cachedProvider && _currentProviderName === provider) {
-    return _cachedProvider;
+  const preferred = (providerName || process.env.LLM_PROVIDER || "groq").toLowerCase();
+  let provider = _fallbacks.get(preferred);
+  if (!provider) {
+    provider = new FallbackLLMProvider(preferred);
+    _fallbacks.set(preferred, provider);
   }
-
-  _cachedProvider = new FallbackLLMProvider(provider);
-  _currentProviderName = provider;
-  return _cachedProvider;
+  return provider;
 }
-
