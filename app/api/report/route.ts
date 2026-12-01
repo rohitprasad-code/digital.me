@@ -15,16 +15,26 @@ export async function GET(req: NextRequest) {
   }
 
   if (dateStr) {
-    const reportPath = path.join(reportsDir, `${dateStr}.md`);
-    if (fs.existsSync(reportPath)) {
-      const content = fs.readFileSync(reportPath, "utf-8");
-      return NextResponse.json({ content });
-    } else {
+    // Strict YYYY-MM-DD: anything else (e.g. "../../x") could escape reportsDir.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      return NextResponse.json(
+        { error: "Invalid date. Use YYYY-MM-DD." },
+        { status: 400 },
+      );
+    }
+    // Read only a file that is actually listed in reportsDir, never a path
+    // built from the request.
+    const fileName = fs
+      .readdirSync(reportsDir)
+      .find((f) => f === `${dateStr}.md`);
+    if (!fileName) {
       return NextResponse.json(
         { error: "Report not found for given date." },
         { status: 404 },
       );
     }
+    const content = fs.readFileSync(path.join(reportsDir, fileName), "utf-8");
+    return NextResponse.json({ content });
   }
 
   // Find latest
