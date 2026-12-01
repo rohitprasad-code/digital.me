@@ -22,6 +22,36 @@ export function getCategoryForMemoryType(type: MemoryType): MemoryCategory {
   }
 }
 
+/**
+ * Few-shot examples for the LLM classifiers: 2 per class, varied in length,
+ * and chosen to cover the traps the keyword rules fall into (a greeting
+ * followed by a real question, "running" that isn't exercise, the live state
+ * of my computer). None of them is in eval/router_cases.json, so the eval
+ * still measures generalisation rather than memory.
+ */
+export const MEMORY_EXAMPLES: [string, string][] = [
+  ["Hello! What did you study at university?", "STATIC_MEMORY"],
+  ["Have you built anything that runs on a GPU?", "STATIC_MEMORY"],
+  ["Did you go cycling this morning?", "DYNAMIC_MEMORY"],
+  ["Is your laptop in a meeting right now, or are you free?", "DYNAMIC_MEMORY"],
+  ["Good morning!", "CONVERSATIONAL_MEMORY"],
+  ["Can you expand on your last answer?", "CONVERSATIONAL_MEMORY"],
+];
+
+export const PERSONA_EXAMPLES: [string, string][] = [
+  ["What was your biggest impact in your current role?", "RECRUITER"],
+  ["Hi, I'm hiring for an ML team. Do you know PyTorch?", "RECRUITER"],
+  ["Been on any good runs lately?", "SOCIAL"],
+  ["What kind of music do you listen to?", "SOCIAL"],
+  ["What's your website?", "DEFAULT"],
+  ["Tell me about one of your side projects.", "DEFAULT"],
+];
+
+const formatExamples = (examples: [string, string][]) =>
+  examples.length === 0
+    ? ""
+    : `Examples:\n${examples.map(([input, label]) => `Input: "${input}"\nOutput: ${label}`).join("\n\n")}\n`;
+
 export class MemoryRouter {
   private useLLM: boolean;
   private config: {
@@ -191,6 +221,7 @@ export class MemoryRouter {
     2. CONVERSATIONAL_MEMORY: Greetings, small talk, referencing previous immediate context in current chat.
     3. STATIC_MEMORY: Questions about professional background, skills, projects, resume, technical knowledge, opinions, or general facts about the user.
 
+    ${formatExamples(MEMORY_EXAMPLES)}
     Input: "${query}"
 
     Return ONLY the category name (DYNAMIC_MEMORY, CONVERSATIONAL_MEMORY, or STATIC_MEMORY). Do not add any explanation.
@@ -242,6 +273,7 @@ export class MemoryRouter {
     2. SOCIAL: The message sounds like a friend or someone curious about personal life (e.g. hobbies, travel, interests, lifestyle).
     3. DEFAULT: The message is neutral or unclear.
 
+    ${formatExamples(PERSONA_EXAMPLES)}
     Input: "${query}"
 
     Return ONLY one word: RECRUITER, SOCIAL, or DEFAULT.

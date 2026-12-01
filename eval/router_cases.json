@@ -1,0 +1,22 @@
+[
+  { "q": "Hi there!", "memory": "conversational", "persona": "default" },
+  { "q": "Thanks, that was helpful.", "memory": "conversational", "persona": "default" },
+  { "q": "What did we just talk about?", "memory": "conversational", "persona": "default" },
+  { "q": "Can you say that again, but shorter?", "memory": "conversational", "persona": "default" },
+  { "q": "How far did you run last week?", "memory": "dynamic", "persona": "social" },
+  { "q": "What's your average pace on Strava these days?", "memory": "dynamic", "persona": "social" },
+  { "q": "How many calories did you burn on your last ride?", "memory": "dynamic", "persona": "social" },
+  { "q": "What app are you using on your Mac right now?", "memory": "dynamic", "persona": "default" },
+  { "q": "Are you at your desk at the moment?", "memory": "dynamic", "persona": "default" },
+  { "q": "What's your experience with TypeScript?", "memory": "static", "persona": "recruiter" },
+  { "q": "Walk me through your work history.", "memory": "static", "persona": "recruiter" },
+  { "q": "Why should we hire you for a backend role?", "memory": "static", "persona": "recruiter" },
+  { "q": "What are your salary expectations?", "memory": "static", "persona": "recruiter" },
+  { "q": "Hey, quick one: which cloud platforms have you deployed to?", "memory": "static", "persona": "recruiter" },
+  { "q": "What projects have you built that involve running models locally?", "memory": "static", "persona": "recruiter" },
+  { "q": "Tell me about the digital.me project.", "memory": "static", "persona": "default" },
+  { "q": "Where did you go to college?", "memory": "static", "persona": "default" },
+  { "q": "What do you do for fun on weekends?", "memory": "static", "persona": "social" },
+  { "q": "Do you still do photography?", "memory": "static", "persona": "social" },
+  { "q": "I'm running a few minutes late for our interview, is that okay?", "memory": "conversational", "persona": "recruiter" }
+]
