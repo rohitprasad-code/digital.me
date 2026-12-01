@@ -3,6 +3,9 @@ import { VectorStore, Document } from "../memory/vector_store";
 import { getEmbeddingProvider } from "../model/providers/embeddings";
 import { log } from "../utils/logger";
 
+/** Texts per embedding call: fewer requests, fewer rate-limit hits. */
+export const EMBED_BATCH = 32;
+
 export class EmbeddingPipeline {
   private vectorStore: VectorStore;
   private currentProvider: string;
@@ -97,12 +100,13 @@ export class EmbeddingPipeline {
   }
 
   /**
-   * Syncs a batch of documents concurrently/incrementally.
-   * Leverages batch embedding APIs and bulk database insertion.
+   * Syncs many documents: unchanged ones are reused, the rest are embedded
+   * EMBED_BATCH at a time and inserted in bulk. Results line up with `batch`;
+   * null marks a document whose batch failed.
    */
   async syncDocuments(
     batch: { content: string; metadata: Record<string, unknown>; rawSource?: string }[]
-  ): Promise<Document[]> {
+  ): Promise<(Document | null)[]> {
     if (batch.length === 0) return [];
 
     const allDocs = await this.getAllDocs();
@@ -111,7 +115,7 @@ export class EmbeddingPipeline {
     );
 
     const docsToEmbed: { content: string; enrichedMetadata: Record<string, unknown>; index: number }[] = [];
-    const results: Document[] = new Array(batch.length);
+    const results: (Document | null)[] = new Array(batch.length).fill(null);
 
     for (let i = 0; i < batch.length; i++) {
       const item = batch[i];
@@ -142,44 +146,30 @@ export class EmbeddingPipeline {
       }
     }
 
-    if (docsToEmbed.length > 0) {
+    // One API call per EMBED_BATCH texts instead of one per chunk. A failed
+    // batch leaves its slots null, so the caller knows exactly what's missing.
+    const embeddingProvider = getEmbeddingProvider();
+    for (let start = 0; start < docsToEmbed.length; start += EMBED_BATCH) {
+      const slice = docsToEmbed.slice(start, start + EMBED_BATCH);
       try {
-        const embeddingProvider = getEmbeddingProvider();
-        let embeddings: number[][];
+        const embeddings = embeddingProvider.embedBatch
+          ? await embeddingProvider.embedBatch(slice.map((d) => d.content))
+          : await Promise.all(slice.map((d) => embeddingProvider.embed(d.content)));
 
-        if (embeddingProvider.embedBatch) {
-          embeddings = await embeddingProvider.embedBatch(docsToEmbed.map((d) => d.content));
-        } else {
-          embeddings = await Promise.all(
-            docsToEmbed.map((d) => embeddingProvider.embed(d.content))
-          );
-        }
-
-        const insertPayload = docsToEmbed.map((d, i) => ({
-          content: d.content,
-          embedding: embeddings[i],
-          metadata: d.enrichedMetadata,
-        }));
-
-        const newDocs = await this.vectorStore.addDocumentsWithEmbeddings(insertPayload);
-
-        if (this.allDocsCache) {
-          this.allDocsCache.push(...newDocs);
-        }
-
-        for (let i = 0; i < docsToEmbed.length; i++) {
-          const originalIndex = docsToEmbed[i].index;
-          results[originalIndex] = newDocs[i];
-        }
+        const newDocs = await this.vectorStore.addDocumentsWithEmbeddings(
+          slice.map((d, i) => ({ content: d.content, embedding: embeddings[i], metadata: d.enrichedMetadata })),
+        );
+        if (this.allDocsCache) this.allDocsCache.push(...newDocs);
+        slice.forEach((d, i) => (results[d.index] = newDocs[i]));
       } catch (error) {
         log.error(
-          "Failed to embed document batch",
-          error instanceof Error ? error.message : "Unknown error"
+          `Failed to embed batch of ${slice.length}`,
+          error instanceof Error ? error.message : "Unknown error",
         );
       }
     }
 
-    return results.filter(Boolean);
+    return results;
   }
 
   /**

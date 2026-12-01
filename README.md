@@ -81,7 +81,7 @@ digital-me/
   ollama pull llama3
   ```
 - **GitHub Token** — [Personal Access Token](https://github.com/settings/tokens) with `repo` and `read:user` scopes
-- **Strava Token** — API token with `read`, `activity:read`, `activity:write`, `activity:read_all` scopes
+- **Strava Token** — API token with read-only scopes: `read`, `activity:read_all` (the twin never writes to Strava, so leave out `activity:write`)
 
 ## 🚀 Getting Started
 

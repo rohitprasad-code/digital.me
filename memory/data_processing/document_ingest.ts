@@ -143,9 +143,11 @@ export async function ingestDocument(
   };
   const keep = new Set<string>();
   let failed = 0;
-  for (const item of unique.values()) {
-    // Hash = this chunk's own text + metadata, so distinct chunks never collide.
-    const doc = await pipeline.syncDocument(item.content, { ...base, ...item.metadata });
+  // Hash = each chunk's own text + metadata, so distinct chunks never collide.
+  const docs = await pipeline.syncDocuments(
+    [...unique.values()].map((item) => ({ content: item.content, metadata: { ...base, ...item.metadata } })),
+  );
+  for (const doc of docs) {
     if (doc) keep.add(doc.id);
     else failed++;
   }
