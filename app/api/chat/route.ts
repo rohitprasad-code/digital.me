@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getLLMProvider, isAbortError } from "@/model/providers/provider";
+import { ContextMode, isValidMode } from "@/model/prompts/core";
 import {
-  getSystemPrompt,
-  ContextMode,
-  isValidMode,
-} from "@/model/prompts/core";
+  buildPrompt,
+  formatContext,
+  type ChatTurn,
+  type PromptChunk,
+} from "@/model/prompts/chat_prompt";
 import { VectorStore } from "@/memory/vector_store";
 import { MemoryRouter, getCategoryForMemoryType } from "@/memory/router";
 import { runAgentLoop } from "@/model/agents/groq_agent";
@@ -33,26 +35,8 @@ const countTokens = (text: string) => enc.encode(text).length;
 const router = new MemoryRouter();
 let isDbInitialized = false;
 
-type ChatTurn = { role: "user" | "assistant"; content: string };
-
-// Prefix caching reuses prefill only while a prompt starts with the same tokens
-// as an earlier one. Per-request text (retrieved context, grounding warnings) is
-// therefore attached to the latest user turn, never to the system prompt or to
-// earlier turns. A single merged turn also avoids back-to-back user messages,
-// which some providers reject.
-function withTurnContext(conversation: ChatTurn[], context: string, note?: string): ChatTurn[] {
-  const last = conversation[conversation.length - 1];
-  if (!last || last.role !== "user" || (!context.trim() && !note)) return conversation;
-  const parts = [context.trim(), context.trim() ? `Question: ${last.content}` : last.content];
-  if (note) parts.push(note);
-  return [
-    ...conversation.slice(0, -1),
-    { role: "user", content: parts.filter(Boolean).join("\n\n") },
-  ];
-}
-
 const groundingWarning = (feedback: string | undefined) =>
-  `⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${feedback}". Rewrite the response to be 100% grounded in the Context.`;
+  `⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${feedback}". Rewrite the response using only facts from the <profile> and <context>.`;
 
 export async function GET() {
   try {
@@ -118,6 +102,8 @@ export async function POST(req: NextRequest) {
     }
 
     let contextString = "";
+    // Retrieved chunks, kept with their ids so answers can cite them later.
+    const chunks: PromptChunk[] = [];
     let detectedMode: ContextMode = mode || "default";
 
     if (messages.length > 0) {
@@ -162,7 +148,7 @@ export async function POST(req: NextRequest) {
           const memoryType = await router.route(lastMessage.content);
           const targetCategory = getCategoryForMemoryType(memoryType);
 
-          let dbSearchPromise = Promise.resolve<{ doc: { content: string }; score: number }[]>([]);
+          let dbSearchPromise = Promise.resolve<{ doc: { id?: string; content: string; metadata?: Record<string, unknown> }; score: number }[]>([]);
           let mcpSearchPromise = Promise.resolve("");
 
           const queryLower = lastMessage.content.toLowerCase();
@@ -256,12 +242,16 @@ export async function POST(req: NextRequest) {
 
           if (results.length > 0 || mcpContent) {
             // Results are ranked best-first, so the budget drops the weakest chunks.
-            const kept: string[] = [];
+            const kept: PromptChunk[] = [];
             let used = 0;
             for (const r of results) {
               const t = countTokens(r.doc.content);
               if (used + t > MAX_CONTEXT_TOKENS) break;
-              kept.push(r.doc.content);
+              kept.push({
+                id: String(r.doc.id ?? `chunk-${kept.length + 1}`),
+                source: String(r.doc.metadata?.source ?? "unknown"),
+                content: r.doc.content,
+              });
               used += t;
             }
             if (kept.length < results.length) {
@@ -269,13 +259,11 @@ export async function POST(req: NextRequest) {
                 `Chat /context_budget: kept ${kept.length}/${results.length} chunks (${used} tokens, budget ${MAX_CONTEXT_TOKENS})`,
               );
             }
-            const retrievedContent = kept.join("\n---\n");
-
-            const combinedContent = [retrievedContent, mcpContent]
-              .filter(Boolean)
-              .join("\n---\n");
-
-            contextString = `\n\nRelevant Context:\n${combinedContent}`;
+            chunks.push(...kept);
+            if (mcpContent) {
+              chunks.push({ id: "live", source: "live-tools", content: mcpContent });
+            }
+            contextString = formatContext(chunks);
             logger.log(
               `Chat /retrieved_context: category="${targetCategory}" records=${results.length} mcp=${!!mcpContent}`
             );
@@ -292,8 +280,6 @@ export async function POST(req: NextRequest) {
     // (and the tool schemas sent before it) stay a cacheable prefix.
     // Length rules live in each mode's prompt; a global "max 1-2 sentences"
     // here used to override the recruiter mode's own rule.
-    const systemPrompt = getSystemPrompt(detectedMode);
-
     // Extract user/assistant messages (exclude any prior system messages)
     const baseConversation: ChatTurn[] = messages.map(
       (m: { role: string; content: string }) => ({
@@ -301,9 +287,13 @@ export async function POST(req: NextRequest) {
         content: m.content,
       }),
     );
-    // Retrieved context rides on the latest user turn, after the history, so
-    // earlier turns are byte-identical across requests.
-    const conversationMessages = withTurnContext(baseConversation, contextString);
+    // One builder for every request: static system prompt with <profile>,
+    // earlier turns unchanged, then <context> and <question> on the last turn.
+    const turnMessages = (note?: string) =>
+      buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note }).messages;
+    const prompt = buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation });
+    const systemPrompt = prompt.system;
+    const conversationMessages = prompt.messages;
 
     logger.log(
       `Chat /prompt_tokens: system=${countTokens(systemPrompt)} context=${countTokens(contextString)} ` +
@@ -377,11 +367,7 @@ export async function POST(req: NextRequest) {
             console.warn(
               `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
             );
-            const correctiveMessages = withTurnContext(
-              baseConversation,
-              contextString,
-              groundingWarning(grounding.feedback),
-            );
+            const correctiveMessages = turnMessages(groundingWarning(grounding.feedback));
             const correctiveToolOutputs: string[] = [];
             agentResponse = await timer.time("generate", () =>
               runAgentLoop(systemPrompt, correctiveMessages, correctiveToolOutputs, signal),
@@ -449,11 +435,7 @@ export async function POST(req: NextRequest) {
               console.warn(
                 `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
               );
-              const correctiveMessages = withTurnContext(
-                baseConversation,
-                contextString,
-                groundingWarning(grounding.feedback),
-              );
+              const correctiveMessages = turnMessages(groundingWarning(grounding.feedback));
               const correctiveToolOutputs: string[] = [];
               agentResponse = await timer.time("generate", () =>
                 runJsonAgentLoop(llmProvider, systemPrompt, correctiveMessages, undefined, correctiveToolOutputs, signal),
@@ -526,11 +508,7 @@ export async function POST(req: NextRequest) {
             );
             const correctionMessages = [
               { role: "system" as const, content: systemPrompt },
-              ...withTurnContext(
-                baseConversation,
-                contextString,
-                groundingWarning(grounding.feedback),
-              ),
+              ...turnMessages(groundingWarning(grounding.feedback)),
             ];
             const correctedRes = await timer.time("generate", () =>
               llmProvider.chat(correctionMessages, { signal }),
@@ -568,7 +546,7 @@ export async function POST(req: NextRequest) {
 
     // The answer is buffered until the grounding check passes, so the first
     // byte reaches the client only now: time-to-first-token equals the total.
-    logger.log(`Chat /timing: ${timer.summary()}`);
+    logger.log(`Chat /timing: ${timer.summary()} prompt=${prompt.version}`);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
