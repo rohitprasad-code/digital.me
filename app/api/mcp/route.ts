@@ -54,9 +54,11 @@ export async function GET() {
       }
     );
   } catch (error) {
+    // Full error stays in server logs; the client gets a generic message so
+    // internals (paths, stack traces, upstream errors) are not exposed.
     console.error("Failed to fetch MCP tools:", error);
     return new Response(
-      JSON.stringify({ error: "Failed to fetch MCP tools", details: error instanceof Error ? error.message : String(error) }),
+      JSON.stringify({ error: "Failed to fetch MCP tools" }),
       {
         status: 500,
         headers: { "Content-Type": "application/json" },
@@ -107,12 +109,10 @@ export async function POST(req: NextRequest) {
       }
     );
   } catch (error) {
-    logger.error("MCP /error: Failed to execute tool", error instanceof Error ? error.message : String(error));
+    // Log the full error (with stack) server-side; return only a generic message.
+    logger.error("MCP /error: Failed to execute tool", error instanceof Error ? error.stack ?? error.message : String(error));
     return new Response(
-      JSON.stringify({
-        error: "Failed to execute MCP tool",
-        details: error instanceof Error ? error.message : String(error),
-      }),
+      JSON.stringify({ error: "Failed to execute MCP tool" }),
       {
         status: 500,
         headers: { "Content-Type": "application/json" },
