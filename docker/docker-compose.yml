@@ -12,13 +12,10 @@ services:
       - "7001:7001"
     env_file:
       - ./.env.docker
-    # Keys passed from the shell override .env.docker, e.g.
-    #   GROQ_API_KEY=... docker compose up -d --force-recreate digital-me
-    # Unset in the shell → the .env.docker value (if any) is used.
     environment:
-      - ANTHROPIC_API_KEY
-      - GROQ_API_KEY
-      - GEMINI_API_KEY
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
       - ../data:/digital-me/data
       - ../memory:/digital-me/memory
@@ -54,5 +51,4 @@ services:
     depends_on:
       - digital-me
     restart: unless-stopped
-
 
