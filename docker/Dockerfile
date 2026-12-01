@@ -71,7 +71,7 @@ EXPOSE 7001
 
 # Health check — pings the Next.js server
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:7001/ || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:7001/ || exit 1
 
 # Start the standalone Next.js server
 CMD ["node", "server.js"]
