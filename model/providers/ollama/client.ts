@@ -75,7 +75,7 @@ export class OllamaProvider implements LLMProvider {
       ...(options?.format ? { format: options.format } : {}),
     });
 
-    return { content: response.message.content };
+    return { content: response.message.content, model: response.model };
   }
 
   async *chatStream(

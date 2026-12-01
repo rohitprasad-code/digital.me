@@ -34,6 +34,7 @@ export const DEFAULT_TEMPERATURE = process.env.LLM_TEMPERATURE
 
 export interface ChatResponse {
   content: string;
+  model?: string;
 }
 
 export interface LLMProvider {
