@@ -301,7 +301,7 @@ export async function POST(req: NextRequest) {
     // Every model reply passes through here, so reasoning never reaches the
     // grounding check, the logs or the user.
     const generate = <T,>(fn: () => Promise<T>): Promise<T> =>
-      generate(fn).then((r) =>
+      timer.time("generate", fn).then((r) =>
         typeof r === "string"
           ? (stripThinking(r) as T)
           : r && typeof r === "object" && "content" in r && typeof r.content === "string"
