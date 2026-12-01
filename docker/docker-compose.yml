@@ -13,9 +13,9 @@ services:
     env_file:
       - ./.env.docker
     volumes:
-      - ../data:/app/data
-      - ../memory:/app/memory
-      - ../.logs:/app/.logs
+      - ../data:/digital-me/data
+      - ../memory:/digital-me/memory
+      - ../.logs:/digital-me/.logs
     restart: unless-stopped
 
   # ── Scheduler (optional — start with: docker compose --profile scheduler up) ─
@@ -29,9 +29,9 @@ services:
     env_file:
       - ./.env.docker
     volumes:
-      - ../data:/app/data
-      - ../memory:/app/memory
-      - ../.logs:/app/.logs
+      - ../data:/digital-me/data
+      - ../memory:/digital-me/memory
+      - ../.logs:/digital-me/.logs
     restart: unless-stopped
     command: ["npx", "ts-node", "-r", "tsconfig-paths/register", "--project", "tsconfig.cli.json", "jobs/scheduler.ts"]
 
