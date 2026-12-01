@@ -42,6 +42,7 @@ export interface LLMProvider {
 }
 
 export const AVAILABLE_PROVIDERS = [
+  { id: "claude", name: "Claude (Anthropic)" },
   { id: "groq", name: "Groq (Fast)" },
   { id: "gemini", name: "Gemini (Google)" },
   { id: "ollama", name: "Ollama (Local)" },
@@ -51,11 +52,23 @@ class FallbackLLMProvider implements LLMProvider {
   private providers: { name: string; getProvider: () => LLMProvider }[];
 
   constructor(preferredName: string) {
+    let claudeInstance: LLMProvider | null = null;
     let groqInstance: LLMProvider | null = null;
     let geminiInstance: LLMProvider | null = null;
     let ollamaInstance: LLMProvider | null = null;
 
     const allProviders = [
+      {
+        name: "claude",
+        getProvider: () => {
+          if (!claudeInstance) {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { ClaudeProvider } = require("./claude/client");
+            claudeInstance = new ClaudeProvider();
+          }
+          return claudeInstance as LLMProvider;
+        },
+      },
       {
         name: "groq",
         getProvider: () => {
