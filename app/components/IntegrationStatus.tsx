@@ -18,21 +18,21 @@ export function IntegrationStatus() {
   const [servers, setServers] = useState<McpServerStatus[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchStatus = async () => {
-    try {
-      const response = await fetch("/api/mcp");
-      const data = await response.json();
-      if (data.servers) {
-        setServers(data.servers);
-      }
-    } catch (error) {
-      console.error("Failed to fetch MCP statuses:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const fetchStatus = async () => {
+      try {
+        const response = await fetch("/api/mcp");
+        const data = await response.json();
+        if (data.servers) {
+          setServers(data.servers);
+        }
+      } catch (error) {
+        console.error("Failed to fetch MCP statuses:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchStatus();
     const interval = setInterval(fetchStatus, 10000);
     return () => clearInterval(interval);
