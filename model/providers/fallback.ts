@@ -1,4 +1,28 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { getStatus } from "../../utils/retry";
+
+export interface ModelUsed {
+  provider: string;
+  model?: string;
+}
+
+const usage = new AsyncLocalStorage<{ last?: ModelUsed }>();
+
+export function recordModelUsed(provider: string, model?: string): void {
+  const store = usage.getStore();
+  if (store) store.last = { provider, model };
+}
+
+export async function trackModelUsed<R>(fn: () => Promise<R>): Promise<{ result: R; used?: ModelUsed }> {
+  const store: { last?: ModelUsed } = {};
+  const result = await usage.run(store, fn);
+  return { result, used: store.last };
+}
+
+export function describeModelUsed(used?: ModelUsed): string {
+  if (!used) return "unknown";
+  return used.model ? `${used.provider}/${used.model}` : used.provider;
+}
 
 export interface ProviderEntry<T> {
   name: string;
@@ -69,6 +93,8 @@ export async function runWithFallback<T, R>(
     try {
       const result = await call(p.get(), p.name);
       cooldownUntil.delete(`${options.kind}:${p.name}`);
+      const model = (result as { model?: unknown } | null)?.model;
+      recordModelUsed(p.name, typeof model === "string" ? model : undefined);
       return result;
     } catch (err) {
       if (options.isAbort?.(err)) throw err;
@@ -97,6 +123,7 @@ export async function* streamWithFallback<T>(
       continue;
     }
     cooldownUntil.delete(`${options.kind}:${p.name}`);
+    recordModelUsed(p.name);
     if (!first.done) yield first.value;
     for (let r = await iterator.next(); !r.done; r = await iterator.next()) {
       yield r.value;

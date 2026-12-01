@@ -77,7 +77,7 @@ export class GeminiProvider implements LLMProvider {
     });
     const text = result.response.text();
 
-    return { content: text };
+    return { content: text, model: modelName };
   }
 
   async *chatStream(

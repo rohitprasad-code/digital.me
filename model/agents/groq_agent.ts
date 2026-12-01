@@ -22,6 +22,7 @@ import type {
   ChatCompletionTool,
 } from "groq-sdk/resources/chat/completions";
 import { getGroqClient, groqModelSelector } from "../providers/groq/model_selector";
+import { recordModelUsed } from "../providers/fallback";
 
 const MAX_TOOL_ROUNDS = 5; // safety limit to prevent infinite loops
 const DEFAULT_TOOL_TIMEOUT_MS = 10000; // 10 seconds timeout per tool execution
@@ -103,6 +104,7 @@ export async function runAgentLoop(
     ) {
       let content = assistantMessage.content || "";
       content = content.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      recordModelUsed("groq", response.model);
       return content;
     }
 
@@ -181,5 +183,6 @@ export async function runAgentLoop(
   fallbackContent = fallbackContent
     .replace(/<think>[\s\S]*?<\/think>/g, "")
     .trim();
+  recordModelUsed("groq", fallback.model);
   return fallbackContent;
 }

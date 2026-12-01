@@ -6,6 +6,9 @@ import {
   isPersistentFailure,
   isCoolingDown,
   resetCooldowns,
+  trackModelUsed,
+  recordModelUsed,
+  describeModelUsed,
   type ProviderEntry,
 } from "../model/providers/fallback";
 
@@ -131,5 +134,31 @@ describe("preferFirst", () => {
     const names = preferFirst(entries({ a: async () => "", b: async () => "", c: async () => "" }), "c")
       .map((p) => p.name);
     expect(names).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("trackModelUsed", () => {
+  it("reports the provider and model of the last successful call", async () => {
+    const providers: ProviderEntry<() => Promise<{ content: string; model: string }>>[] = [
+      { name: "dead", get: () => async () => { throw httpError(401); } },
+      { name: "gemini", get: () => async () => ({ content: "hi", model: "gemini-3.5-flash-lite" }) },
+    ];
+    const { result, used } = await trackModelUsed(() =>
+      runWithFallback(providers, (fn) => fn(), { kind: "chat" }),
+    );
+    expect(result.content).toBe("hi");
+    expect(used).toEqual({ provider: "gemini", model: "gemini-3.5-flash-lite" });
+    expect(describeModelUsed(used)).toBe("gemini/gemini-3.5-flash-lite");
+  });
+
+  it("keeps concurrent requests apart and ignores calls outside tracking", async () => {
+    recordModelUsed("outside", "x");
+    const [a, b] = await Promise.all([
+      trackModelUsed(async () => { await new Promise((r) => setTimeout(r, 5)); recordModelUsed("a", "m1"); }),
+      trackModelUsed(async () => { recordModelUsed("b"); }),
+    ]);
+    expect(a.used).toEqual({ provider: "a", model: "m1" });
+    expect(describeModelUsed(b.used)).toBe("b");
+    expect(describeModelUsed(undefined)).toBe("unknown");
   });
 });

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { getLLMProvider, isAbortError } from "@/model/providers/provider";
+import { trackModelUsed, describeModelUsed, type ModelUsed } from "@/model/providers/fallback";
 import { ContextMode, isValidMode } from "@/model/prompts/core";
 import {
   buildPrompt,
@@ -300,8 +301,13 @@ export async function POST(req: NextRequest) {
     const prompt = buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: reasoningNote });
     // Every model reply passes through here, so reasoning never reaches the
     // grounding check, the logs or the user.
+    let answeredBy: ModelUsed | undefined;
     const generate = <T,>(fn: () => Promise<T>): Promise<T> =>
-      timer.time("generate", fn).then((r) =>
+      timer.time("generate", async () => {
+        const { result, used } = await trackModelUsed(fn);
+        if (used) answeredBy = used;
+        return result;
+      }).then((r) =>
         typeof r === "string"
           ? (stripThinking(r) as T)
           : r && typeof r === "object" && "content" in r && typeof r.content === "string"
@@ -562,7 +568,8 @@ export async function POST(req: NextRequest) {
 
     // The answer is buffered until the grounding check passes, so the first
     // byte reaches the client only now: time-to-first-token equals the total.
-    logger.log(`Chat /timing: ${timer.summary()} prompt=${prompt.version}`);
+    const modelUsed = describeModelUsed(answeredBy);
+    logger.log(`Chat /timing: model=${modelUsed} ${timer.summary()} prompt=${prompt.version}`);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
@@ -576,6 +583,7 @@ export async function POST(req: NextRequest) {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
         "Transfer-Encoding": "chunked",
+        "X-Model": modelUsed,
       },
     });
 
