@@ -1,6 +1,6 @@
 import { getSystemPrompt, type ContextMode } from "./core";
 
-export const PROMPT_VERSION = "core@v3";
+export const PROMPT_VERSION = "core@v4";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
