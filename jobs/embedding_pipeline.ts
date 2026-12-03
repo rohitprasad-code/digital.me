@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { VectorStore, Document } from "../memory/vector_store";
-import { getEmbeddingProvider } from "../model/providers/embeddings";
+import { embeddingModelId, getEmbeddingProvider } from "../model/providers/embeddings";
 import { log } from "../utils/logger";
 
 /** Texts per embedding call: fewer requests, fewer rate-limit hits. */
@@ -14,7 +14,9 @@ export class EmbeddingPipeline {
 
   constructor(vectorStore: VectorStore) {
     this.vectorStore = vectorStore;
-    this.currentProvider = (process.env.LLM_PROVIDER || "ollama").toLowerCase();
+    // The embedding model, not the chat model: rows embedded by another model
+    // are in a different vector space and must be re-embedded.
+    this.currentProvider = embeddingModelId();
     this.seenContentHashes = new Set<string>();
   }
 

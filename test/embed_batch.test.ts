@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 
 const calls: number[] = [];
 vi.mock("../model/providers/embeddings", () => ({
+  embeddingModelId: () => "test:embed",
   getEmbeddingProvider: () => ({
     embed: async () => [0.1],
     embedBatch: async (texts: string[]) => {

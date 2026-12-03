@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../model/providers/embeddings", () => ({
+  embeddingModelId: () => "test:embed",
   getEmbeddingProvider: () => ({ embed: async () => [0.1, 0.2, 0.3] }),
 }));
 
