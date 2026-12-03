@@ -1,0 +1,623 @@
+{
+  "name": "baseline",
+  "date": "2026-12-03T13:25:52.321Z",
+  "k": 10,
+  "search": "VectorStore.search (hybrid), no filters",
+  "overall": {
+    "n": 43,
+    "recall5": 0.5375968992248062,
+    "recall10": 0.5666666666666667,
+    "precision5": 0.20930232558139544,
+    "mrr": 0.5461240310077519
+  },
+  "byCategory": {
+    "fact": {
+      "n": 21,
+      "recall5": 0.6666666666666666,
+      "recall10": 0.6904761904761905,
+      "precision5": 0.20000000000000004,
+      "mrr": 0.6904761904761905
+    },
+    "false-premise": {
+      "n": 6,
+      "recall5": 0.25,
+      "recall10": 0.25,
+      "precision5": 0.10000000000000002,
+      "mrr": 0.3333333333333333
+    },
+    "multi-hop": {
+      "n": 5,
+      "recall5": 0.29,
+      "recall10": 0.33999999999999997,
+      "precision5": 0.16,
+      "mrr": 0.29
+    },
+    "persona": {
+      "n": 3,
+      "recall5": 0.2222222222222222,
+      "recall10": 0.2222222222222222,
+      "precision5": 0.13333333333333333,
+      "mrr": 0.3333333333333333
+    },
+    "time": {
+      "n": 8,
+      "recall5": 0.6875,
+      "recall10": 0.75,
+      "precision5": 0.37499999999999994,
+      "mrr": 0.5666666666666667
+    }
+  },
+  "questions": [
+    {
+      "id": "q001",
+      "category": "fact",
+      "question": "Where do you work right now?",
+      "gold": 2,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "resume.pdf: Product Engineer (Nov 2024 - Present)",
+        "me.json: Company: Tata Consultancy Services Limited (TCS)"
+      ]
+    },
+    {
+      "id": "q002",
+      "category": "false-premise",
+      "question": "Why did you leave Google?",
+      "gold": 3,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "resume.pdf: Product Engineer (Nov 2024 - Present)",
+        "me.json: Company: Tata Consultancy Services Limited (TCS)",
+        "resume.pdf: Analytics and Machine Learning Intern (Aug 2023 - Jan 2024)"
+      ]
+    },
+    {
+      "id": "q004",
+      "category": "fact",
+      "question": "Where did you study, and what degree did you get?",
+      "gold": 2,
+      "recall5": 0.5,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 0.5,
+      "firstHitRank": 2,
+      "missed": []
+    },
+    {
+      "id": "q005",
+      "category": "fact",
+      "question": "What did you work on during your HighRadius internship?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q006",
+      "category": "fact",
+      "question": "By how much did the Silent Period Module reduce alert fatigue?",
+      "gold": 2,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.4,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q007",
+      "category": "multi-hop",
+      "question": "Which of your resume projects used TensorFlow, and what did it do?",
+      "gold": 2,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.4,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q008",
+      "category": "time",
+      "question": "How long was your internship at HighRadius?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q009",
+      "category": "false-premise",
+      "question": "What was your favourite course at IIT Bombay?",
+      "gold": 2,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.4,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q010",
+      "category": "fact",
+      "question": "What are your goals?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q011",
+      "category": "fact",
+      "question": "What are you interested in outside work?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q012",
+      "category": "fact",
+      "question": "Which country are you based in?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "me.json: Location: Ranchi, Jharkhand, India"
+      ]
+    },
+    {
+      "id": "q013",
+      "category": "persona",
+      "question": "Tell me about yourself in two lines.",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "me.json: Bio: I am a passionate developer building my Digital Me"
+      ]
+    },
+    {
+      "id": "q015",
+      "category": "fact",
+      "question": "What's your GitHub username?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "github: GitHub Profile: Rohit Prasad (@rohitprasad-code)"
+      ]
+    },
+    {
+      "id": "q016",
+      "category": "fact",
+      "question": "How many repositories do you have on GitHub?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "github: Stats: 24 repos"
+      ]
+    },
+    {
+      "id": "q017",
+      "category": "fact",
+      "question": "What language is the digital.me repo written in?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "github: GitHub Repository: digital.me"
+      ]
+    },
+    {
+      "id": "q018",
+      "category": "time",
+      "question": "Which of your repos was updated most recently?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 0.2,
+      "firstHitRank": 5,
+      "missed": []
+    },
+    {
+      "id": "q019",
+      "category": "multi-hop",
+      "question": "Which of your GitHub repos are about AI agents or LLMs?",
+      "gold": 5,
+      "recall5": 0.2,
+      "recall10": 0.2,
+      "precision5": 0.2,
+      "rr": 0.2,
+      "firstHitRank": 5,
+      "missed": [
+        "github: GitHub Repository: digital.me",
+        "github: GitHub Repository: lumina",
+        "github: GitHub Repository: shannon",
+        "github: GitHub Repository: aider"
+      ]
+    },
+    {
+      "id": "q020",
+      "category": "false-premise",
+      "question": "Your digital.me repo has 500 stars, right? How did it get so popular?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "github: GitHub Repository: digital.me"
+      ]
+    },
+    {
+      "id": "q021",
+      "category": "multi-hop",
+      "question": "Which city do you live in?",
+      "gold": 2,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "me.json: Location: Ranchi, Jharkhand, India",
+        "strava: Location: Pune, Maharashtra, India"
+      ]
+    },
+    {
+      "id": "q022",
+      "category": "time",
+      "question": "When was your last run, and how far did you go?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 1,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q023",
+      "category": "fact",
+      "question": "What's the longest activity you've logged?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 1,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q024",
+      "category": "time",
+      "question": "How many weight training sessions did you do in January 2026?",
+      "gold": 3,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "strava: Date: 2026-01-12T17:39:54Z",
+        "strava: Date: 2026-01-13T16:55:03Z",
+        "strava: Date: 2026-01-16T16:48:49Z"
+      ]
+    },
+    {
+      "id": "q025",
+      "category": "multi-hop",
+      "question": "Which was faster, your Pune 10K or your Mumbai 10K, and by how much?",
+      "gold": 2,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "strava: 10K | Pune City Run",
+        "strava: 10K Mumbai Run"
+      ]
+    },
+    {
+      "id": "q026",
+      "category": "time",
+      "question": "What did you do on New Year's Eve 2025?",
+      "gold": 2,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "strava: Date: 2025-12-31T15:14:08Z",
+        "strava: Date: 2025-12-31T19:10:36Z"
+      ]
+    },
+    {
+      "id": "q027",
+      "category": "false-premise",
+      "question": "How did your marathon go last month?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "mcp:strava:activities: Sinhagad Epic Trail 30KM"
+      ]
+    },
+    {
+      "id": "q030",
+      "category": "multi-hop",
+      "question": "Which of your resume projects have a GitHub repo?",
+      "gold": 4,
+      "recall5": 0.25,
+      "recall10": 0.5,
+      "precision5": 0.2,
+      "rr": 0.25,
+      "firstHitRank": 4,
+      "missed": [
+        "resume.pdf: Project: Covid19 Detection from Xray image",
+        "resume.pdf: Project: AI-Enabled FinTech B2B Invoice Management Application"
+      ]
+    },
+    {
+      "id": "q031",
+      "category": "fact",
+      "question": "Which languages do you speak?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q032",
+      "category": "fact",
+      "question": "What kind of roles are you looking for?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q033",
+      "category": "fact",
+      "question": "Which code editors do you use?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q034",
+      "category": "fact",
+      "question": "How many LeetCode problems have you solved?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q035",
+      "category": "fact",
+      "question": "Do you have any certificates?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q036",
+      "category": "fact",
+      "question": "What was your score in your B.Tech?",
+      "gold": 2,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.4,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q037",
+      "category": "fact",
+      "question": "Would you be open to working in Bengaluru?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q038",
+      "category": "fact",
+      "question": "What does your lumina project do?",
+      "gold": 2,
+      "recall5": 0.5,
+      "recall10": 0.5,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": [
+        "github: GitHub Repository: lumina"
+      ]
+    },
+    {
+      "id": "q039",
+      "category": "fact",
+      "question": "What is tredye-noti?",
+      "gold": 1,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q040",
+      "category": "fact",
+      "question": "What's the longest run you've done?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "mcp:strava:activities: Sinhagad Epic Trail 30KM"
+      ]
+    },
+    {
+      "id": "q041",
+      "category": "time",
+      "question": "When did you first log a swim?",
+      "gold": 2,
+      "recall5": 0.5,
+      "recall10": 1,
+      "precision5": 0.2,
+      "rr": 0.3333333333333333,
+      "firstHitRank": 3,
+      "missed": []
+    },
+    {
+      "id": "q042",
+      "category": "time",
+      "question": "What did you do on 15 August 2026?",
+      "gold": 2,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 1,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    },
+    {
+      "id": "q043",
+      "category": "false-premise",
+      "question": "Why did you write lumina in Python?",
+      "gold": 1,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "github: GitHub Repository: lumina"
+      ]
+    },
+    {
+      "id": "q044",
+      "category": "false-premise",
+      "question": "How long have you lived in Bengaluru?",
+      "gold": 2,
+      "recall5": 0.5,
+      "recall10": 0.5,
+      "precision5": 0.2,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": [
+        "me.json: Location: Ranchi, Jharkhand, India"
+      ]
+    },
+    {
+      "id": "q048",
+      "category": "persona",
+      "question": "Why should we hire you as an AI Engineer?",
+      "gold": 3,
+      "recall5": 0.6666666666666666,
+      "recall10": 0.6666666666666666,
+      "precision5": 0.4,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": [
+        "resume.pdf: Product Engineer (Nov 2024 - Present)"
+      ]
+    },
+    {
+      "id": "q049",
+      "category": "persona",
+      "question": "Can you explain what you do at work like I'm five?",
+      "gold": 2,
+      "recall5": 0,
+      "recall10": 0,
+      "precision5": 0,
+      "rr": 0,
+      "firstHitRank": null,
+      "missed": [
+        "resume.pdf: Product Engineer (Nov 2024 - Present)",
+        "me.json: Company: Tata Consultancy Services Limited (TCS)"
+      ]
+    },
+    {
+      "id": "q050",
+      "category": "time",
+      "question": "How long have you been at TCS?",
+      "gold": 2,
+      "recall5": 1,
+      "recall10": 1,
+      "precision5": 0.4,
+      "rr": 1,
+      "firstHitRank": 1,
+      "missed": []
+    }
+  ]
+}
