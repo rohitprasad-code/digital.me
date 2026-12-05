@@ -106,6 +106,7 @@ correct **20/20**. Since it is all green, it should gain a few known failures
 
 ## Known limits
 
-- The judge's agreement with hand grades on 15 answers (`results/hand_grades.json`) is not measured yet.
+- Judge agreement on 15 answers (`results/hand_grades.json`) is 100% for both checks, but those grades were made by Claude against me.json, not by me, and the sample has no borderline answers.
 - `rag_metrics.ts` scores an unfiltered top 10; the app first filters by the router's category, which hid the routing failures above. Logging the real context with each answer would fix this.
+- In CI the answering side still falls back between providers, so a Gemini-answered row can be judged by Gemini (q022 in the first run).
 - Free-tier rate limits (Groq ~8k tokens/min, Gemini daily quota) make a full run take over an hour.
