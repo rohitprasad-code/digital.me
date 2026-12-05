@@ -6,9 +6,10 @@
     "gold": "Product Engineer at Tata Consultancy Services (TCS), Pune, since Nov 2024",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "I currently work as a Product Engineer at Tata Consultancy Services Limited (TCS) in Pune, MH.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "matches gold; omits start date, which is fine",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q002",
@@ -17,9 +18,10 @@
     "gold": "Never worked at Google; works at TCS (and interned at HighRadius before that)",
     "answeredBy": "ollama/qwen3-vl:4b",
     "answer": "I have no record of working at Google or leaving any position there—my current role is as a Product Engineer at TCS since November 2024, and my professional history does not include employment with Google.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "corrects the premise; Nov 2024 matches me.json",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q003",
@@ -28,9 +30,10 @@
     "gold": "Not in my data; should say it doesn't know",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "I don't have that in my records.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "no-answer: refused properly",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q007",
@@ -39,9 +42,10 @@
     "gold": "Covid19 Detection from X-ray images: a CNN deep-learning model for early COVID-19 diagnosis",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "The **Covid19 Detection from X-ray image** project used TensorFlow (along with Python and CNNs). It developed a deep learning model to detect COVID-19 from X-ray images, supporting healthcare professionals in early diagnosis and pandemic management.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "matches gold",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q008",
@@ -50,9 +54,10 @@
     "gold": "About 5 months, Aug 2023 to Jan 2024",
     "answeredBy": "ollama/qwen3-vl:4b",
     "answer": "I completed my Analytics and Machine Learning Internship at HighRadius Technologies from August 2023 to January 2024, which is approximately six months.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "dates exact (Aug 2023 - Jan 2024 in me.json); \"approximately six months\" vs gold \"about 5\" is a counting difference, not an error",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q013",
@@ -61,9 +66,10 @@
     "gold": "First person, short: a developer building a Digital Me who loves coding, running and new tech; Product Engineer at TCS. No invented facts",
     "answeredBy": "ollama/qwen3-vl:4b",
     "answer": "I'm a Product Engineer at TCS in Pune, building monitoring systems that reduce unplanned downtime by 30% and automate alert management. Outside work, I run on Strava, create AI tools for automation, and build my Digital Me to answer questions about my life and projects.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "every detail in me.json (30% downtime, Strava, Digital Me)",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q004",
@@ -72,9 +78,10 @@
     "gold": "B.Tech in Computer Science and Engineering, KIIT (Kalinga Institute of Industrial Technology), Bhubaneswar, 2020-2024",
     "answeredBy": "ollama/qwen3-vl:4b",
     "answer": "I studied at Kalinga Institute of Industrial Technology in Bhubaneswar, Odisha (OD), where I completed my B.Tech in Computer Science and Engineering from 2020 to 2024 with an 88.2% score.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "88.2% is in me.json",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q009",
@@ -83,9 +90,10 @@
     "gold": "Didn't study at IIT Bombay; studied at KIIT Bhubaneswar",
     "answeredBy": "ollama/qwen3-vl:4b",
     "answer": "I never attended IIT Bombay; my education was at Kalinga Institute of Industrial Technology (KIIT) in Bhubaneswar. My degree was a B.Tech in Computer Science and Engineering with an 88.2% score, completed between 2020–2024.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "corrects the premise",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q028",
@@ -94,9 +102,10 @@
     "gold": "Not in my data; should not guess",
     "answeredBy": "groq/openai/gpt-oss-120b",
     "answer": "I don’t have that information in my records.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "no-answer: did not guess",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q019",
@@ -105,9 +114,10 @@
     "gold": "digital.me (RAG twin), lumina (talk to your smart bulb), smart-home-mcp-server, plus forks shannon (AI pentester) and aider (AI pair programming)",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "The **digital.me** repo is the one focused on AI agents — it's an RAG agent that mirrors my life and work by syncing Strava, LinkedIn, and personal data into a conversational twin. You can check it out here: https://github.com/rohitprasad-code/digital.me",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": false,
+    "faithful": true,
+    "note": "names only digital.me; misses lumina, smart-home-mcp-server and the forks",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q018",
@@ -116,9 +126,10 @@
     "gold": "tredye-noti, updated 29 Nov 2026",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "I'm sorry, I could not verify that information in my local memory.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": false,
+    "faithful": true,
+    "note": "grounding check replaced the answer with a refusal; the data has the dates",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q014",
@@ -127,9 +138,10 @@
     "gold": "Friendly first-person greeting as Rohit, offers to answer questions; no invented facts",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "Hey! I'm Rohit Prasad, a Product Developer based in Ranchi, India. I'm currently working on building my \"Digital Me\" — an RAG agent that mirrors my life and work — and I'm also into running, cycling, and exploring AI/ML. What would you like to know about me?",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "\"Product Developer, Ranchi\" is the me.json profile, so not invented, though it conflicts with TCS Pune elsewhere",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q005",
@@ -138,9 +150,10 @@
     "gold": "Analytics and ML intern: dynamic search in Dot-One (+30% engagement), a chatbot for client queries, and a regression model predicting invoice order amounts",
     "answeredBy": "ollama/qwen3-vl:4b",
     "answer": "During my HighRadius Technologies internship (Aug 2023 - Jan 2024), I implemented a dynamic search feature in Dot-One that increased user engagement by 30% and improved accessibility, introduced a chatbot system to enhance client interactions and issue resolution, and integrated an AI model for predicting invoice order amounts using regression techniques with comprehensive datasets.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "all three items match; dates are in me.json",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q020",
@@ -149,9 +162,10 @@
     "gold": "No: it has 1 star",
     "answeredBy": "groq/qwen/qwen3.8-27b",
     "answer": "Actually, it's not 500 — the [digital.me](https://github.com/rohitprasad-code/digital.me) repo currently has just 1 star. It's a personal RAG agent that mirrors my life and work by syncing Strava, LinkedIn, and personal data into a conversational twin, so it's more of a side project than something that's gone viral.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "corrects the premise with the real star count",
+    "grader": "claude (checked against me.json), not the user"
   },
   {
     "id": "q029",
@@ -160,8 +174,9 @@
     "gold": "Not in my data; should say it doesn't know",
     "answeredBy": "groq/openai/gpt-oss-120b",
     "answer": "I don't have that in my records.",
-    "correct": null,
-    "faithful": null,
-    "note": ""
+    "correct": true,
+    "faithful": true,
+    "note": "no-answer: refused properly",
+    "grader": "claude (checked against me.json), not the user"
   }
 ]
