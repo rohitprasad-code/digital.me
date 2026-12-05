@@ -6,7 +6,7 @@ import type {
 } from "../provider";
 import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
-import { getGroqClient, groqModelSelector } from "./model_selector";
+import { getGroqClient, groqModelSelector, reasoningEffortFor } from "./model_selector";
 
 export class GroqProvider implements LLMProvider {
   async chat(
@@ -26,7 +26,7 @@ export class GroqProvider implements LLMProvider {
       ...(options?.format === "json"
         ? { response_format: { type: "json_object" as const } }
         : {}),
-      ...({ reasoning_effort: "none" } as Record<string, unknown>),
+      ...reasoningEffortFor(modelName),
     }, { signal: options?.signal });
 
     let content = response.choices[0]?.message?.content || "";
@@ -47,7 +47,7 @@ export class GroqProvider implements LLMProvider {
       model: modelName,
       stream: true,
       temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
-      ...({ reasoning_effort: "none" } as Record<string, unknown>),
+      ...reasoningEffortFor(modelName),
     });
 
     for await (const chunk of stream) {
