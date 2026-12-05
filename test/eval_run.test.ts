@@ -55,3 +55,22 @@ describe("withBackoff", () => {
     await expect(withBackoff(async () => { throw new Error("503"); }, [0])).rejects.toThrow("503");
   });
 });
+
+describe("answeredByJudge", () => {
+  it("matches on the provider part of the model id", async () => {
+    const { answeredByJudge } = await import("../eval/run");
+    expect(answeredByJudge("gemini/gemini-3.5-flash-lite", "gemini")).toBe(true);
+    expect(answeredByJudge("groq/openai/gpt-oss-120b", "gemini")).toBe(false);
+    expect(answeredByJudge(null, "gemini")).toBe(false);
+  });
+});
+
+describe("fallbackDisabled", () => {
+  it("reads LLM_FALLBACK", async () => {
+    const { fallbackDisabled } = await import("../model/providers/provider");
+    expect(fallbackDisabled({ LLM_FALLBACK: "off" })).toBe(true);
+    expect(fallbackDisabled({ LLM_FALLBACK: "FALSE" })).toBe(true);
+    expect(fallbackDisabled({})).toBe(false);
+    expect(fallbackDisabled({ LLM_FALLBACK: "on" })).toBe(false);
+  });
+});

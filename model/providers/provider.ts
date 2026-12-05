@@ -125,8 +125,17 @@ class FallbackLLMProvider implements LLMProvider {
 
 const _fallbacks = new Map<string, LLMProvider>();
 
+/**
+ * LLM_FALLBACK=off pins every call to the preferred provider. Evals need this:
+ * a silent fallback can make the answering model the same as the judge.
+ */
+export function fallbackDisabled(env: Record<string, string | undefined> = process.env): boolean {
+  return ["off", "false", "0", "no"].includes((env.LLM_FALLBACK ?? "").toLowerCase());
+}
+
 export function getLLMProvider(providerName?: string): LLMProvider {
   const preferred = (providerName || process.env.LLM_PROVIDER || "groq").toLowerCase();
+  if (fallbackDisabled()) return getSingleProvider(preferred);
   let provider = _fallbacks.get(preferred);
   if (!provider) {
     provider = new FallbackLLMProvider(preferred);
