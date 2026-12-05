@@ -39,6 +39,8 @@ jobs:
       EMBEDDING_PROVIDER: gemini
       # Groq answers, Gemini judges: the judge never grades its own model.
       LLM_PROVIDER: groq
+      # No fallback: an answer from Gemini would be judged by Gemini.
+      LLM_FALLBACK: "off"
       GROQ_CHAT_MODEL: openai/gpt-oss-120b
       GEMINI_CHAT_MODEL: gemini-3.5-flash-lite
       EVAL_SET: ${{ github.event_name == 'schedule' && 'full' || inputs.set || 'smoke' }}

@@ -87,6 +87,11 @@ export async function withBackoff<T>(fn: () => Promise<T>, waitsMs = [30_000, 60
   }
 }
 
+/** True when the answer came from the same provider that will judge it. */
+export function answeredByJudge(model: string | null, judgeProvider: string): boolean {
+  return !!model && model.split("/")[0] === judgeProvider;
+}
+
 async function ask(POST: (req: Request) => Promise<Response>, question: string) {
   const req = new Request("http://eval.local/api/chat", {
     method: "POST",
@@ -129,6 +134,10 @@ async function main() {
       recalls.push(recallAt(hits, gold.length, 10));
     }
     const a = await ask(POST as unknown as (r: Request) => Promise<Response>, q.question);
+    if (answeredByJudge(a.model, judgeName)) {
+      // A judge grading its own model's answer inflates the score.
+      throw new Error(`${q.id} was answered by ${a.model}, the judge's provider; set LLM_FALLBACK=off`);
+    }
     const evidence = `<profile>${profile}</profile>\n` + results.map((c) => `<chunk>${c.doc.content}</chunk>`).join("\n");
     const v = await withBackoff(() =>
       judge(judgeProvider, { question: q.question, goldAnswer: q.gold_answer, answer: a.answer, evidence }),
