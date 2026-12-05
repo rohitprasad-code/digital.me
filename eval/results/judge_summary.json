@@ -1,0 +1,37 @@
+{
+  "fact": {
+    "n": 21,
+    "correct": "20/21",
+    "faithful": "20/21"
+  },
+  "false-premise": {
+    "n": 6,
+    "correct": "6/6",
+    "faithful": "6/6"
+  },
+  "multi-hop": {
+    "n": 5,
+    "correct": "3/5",
+    "faithful": "5/5"
+  },
+  "no-answer": {
+    "n": 6,
+    "correct": "6/6",
+    "faithful": "6/6"
+  },
+  "persona": {
+    "n": 4,
+    "correct": "4/4",
+    "faithful": "4/4"
+  },
+  "time": {
+    "n": 8,
+    "correct": "3/8",
+    "faithful": "8/8"
+  },
+  "overall": {
+    "n": 50,
+    "correct": "42/50",
+    "faithful": "49/50"
+  }
+}
