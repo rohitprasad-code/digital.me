@@ -74,3 +74,19 @@ describe("fallbackDisabled", () => {
     expect(fallbackDisabled({ LLM_FALLBACK: "on" })).toBe(false);
   });
 });
+
+describe("unanswered questions", () => {
+  it("treats a missing or unknown model as unanswered", async () => {
+    const { answered } = await import("../eval/run");
+    expect(answered("groq/openai/gpt-oss-120b")).toBe(true);
+    expect(answered("unknown")).toBe(false);
+    expect(answered(null)).toBe(false);
+  });
+  it("reports an outage as inconclusive, not failed", async () => {
+    const { inconclusive } = await import("../eval/run");
+    const md = inconclusive("smoke", ["q008", "q013"], 20);
+    expect(md).toContain("INCONCLUSIVE");
+    expect(md).toContain("2 of 20");
+    expect(md).not.toContain("FAILED");
+  });
+});

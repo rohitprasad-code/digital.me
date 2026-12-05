@@ -17,6 +17,22 @@ import { mean, recallAt } from "./metrics";
 import { judge } from "./judge";
 
 export const MAX_DROP = 0.05;
+/** Above this share of unanswered questions the run is inconclusive, not scored. */
+export const MAX_UNANSWERED = 0.1;
+
+/** The app reports "unknown" when no provider produced the answer. */
+export function answered(model: string | null): boolean {
+  return !!model && model !== "unknown";
+}
+
+export function inconclusive(set: string, ids: string[], total: number): string {
+  return [
+    `## Eval (${set}): INCONCLUSIVE`,
+    "",
+    `${ids.length} of ${total} questions got no answer from any model (rate limit or outage): ${ids.join(", ")}.`,
+    "This is not a quality regression; rerun when the provider is available.",
+  ].join("\n") + "\n";
+}
 
 export interface Scores {
   n: number;
@@ -126,6 +142,7 @@ async function main() {
   const recalls: number[] = [];
   const correct: number[] = [];
   const failures: string[] = [];
+  const infraFailures: string[] = [];
   for (const q of questions) {
     const results = await store.search(q.question, 10);
     if (q.gold_chunks?.length) {
@@ -134,6 +151,14 @@ async function main() {
       recalls.push(recallAt(hits, gold.length, 10));
     }
     const a = await ask(POST as unknown as (r: Request) => Promise<Response>, q.question);
+    if (!answered(a.model)) {
+      // Every provider failed (e.g. a daily token limit) and the app sent its
+      // canned refusal. That says nothing about answer quality.
+      infraFailures.push(q.id);
+      console.error(`${q.id} no model answered (${a.model}); not scored`);
+      if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
+      continue;
+    }
     if (answeredByJudge(a.model, judgeName)) {
       // A judge grading its own model's answer inflates the score.
       throw new Error(`${q.id} was answered by ${a.model}, the judge's provider; set LLM_FALLBACK=off`);
@@ -150,7 +175,14 @@ async function main() {
     if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
   }
 
-  const now: Scores = { n: questions.length, recall10: mean(recalls), correct: mean(correct) };
+  if (infraFailures.length > MAX_UNANSWERED * questions.length) {
+    const md = inconclusive(set, infraFailures, questions.length);
+    console.log(md);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+    writeFileSync("eval-report.md", md);
+    return 2;
+  }
+  const now: Scores = { n: correct.length, recall10: mean(recalls), correct: mean(correct) };
   const BASE = "eval/baseline.json";
   const baselines = existsSync(BASE) ? JSON.parse(readFileSync(BASE, "utf8")) : {};
   if (process.argv.includes("--update-baseline") || !baselines[set]) {
