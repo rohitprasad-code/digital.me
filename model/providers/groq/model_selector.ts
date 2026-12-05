@@ -52,3 +52,11 @@ export const groqModelSelector = createModelSelector({
       }));
   },
 });
+
+/**
+ * Qwen models accept reasoning_effort "none" (no hidden reasoning tokens);
+ * gpt-oss models reject it and take "low" as their lowest setting.
+ */
+export function reasoningEffortFor(model: string): Record<string, unknown> {
+  return { reasoning_effort: /gpt-oss/i.test(model) ? "low" : "none" };
+}

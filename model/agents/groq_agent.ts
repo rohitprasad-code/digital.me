@@ -21,7 +21,7 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
 } from "groq-sdk/resources/chat/completions";
-import { getGroqClient, groqModelSelector } from "../providers/groq/model_selector";
+import { getGroqClient, groqModelSelector, reasoningEffortFor } from "../providers/groq/model_selector";
 import { recordModelUsed } from "../providers/fallback";
 
 const MAX_TOOL_ROUNDS = 5; // safety limit to prevent infinite loops
@@ -89,7 +89,7 @@ export async function runAgentLoop(
           tools: toolSchemas as unknown as ChatCompletionTool[],
           tool_choice: "auto",
           temperature: DEFAULT_TEMPERATURE,
-          ...({ reasoning_effort: "none" } as Record<string, unknown>),
+          ...reasoningEffortFor(model),
         }, { signal }),
       { signal, onRetry: logRetry("groq agent") },
     );
@@ -174,7 +174,7 @@ export async function runAgentLoop(
           "Please summarize the tool results and give me the final answer.",
       },
     ],
-    ...({ reasoning_effort: "none" } as Record<string, unknown>),
+    ...reasoningEffortFor(model),
   }, { signal }), { signal, onRetry: logRetry("groq agent") });
 
   let fallbackContent =
