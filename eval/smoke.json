@@ -1,0 +1,25 @@
+{
+  "note": "20 questions run on every PR: round-robin over categories so each is covered. The full set runs nightly.",
+  "ids": [
+    "q001",
+    "q002",
+    "q007",
+    "q003",
+    "q013",
+    "q008",
+    "q004",
+    "q009",
+    "q019",
+    "q028",
+    "q014",
+    "q018",
+    "q005",
+    "q020",
+    "q021",
+    "q029",
+    "q048",
+    "q022",
+    "q006",
+    "q027"
+  ]
+}

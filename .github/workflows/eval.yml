@@ -1,0 +1,60 @@
+name: Eval
+
+# Smoke set (20 questions) on PRs that touch prompts, retrieval or models;
+# the full set (50) nightly. Fails when recall@10 or correctness drops by more
+# than 5 points against eval/baseline.json.
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "model/**"
+      - "memory/**"
+      - "app/api/chat/**"
+      - "eval/**"
+  schedule:
+    - cron: "30 20 * * *" # 02:00 IST
+  workflow_dispatch:
+    inputs:
+      set:
+        description: "smoke or full"
+        default: "smoke"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Secrets are not available to PRs from forks; skip instead of failing.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      EMBEDDING_PROVIDER: gemini
+      # Groq answers, Gemini judges: the judge never grades its own model.
+      LLM_PROVIDER: groq
+      GROQ_CHAT_MODEL: openai/gpt-oss-120b
+      GEMINI_CHAT_MODEL: gemini-3.5-flash-lite
+      EVAL_SET: ${{ github.event_name == 'schedule' && 'full' || inputs.set || 'smoke' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run evals
+        # 90 s between questions keeps Groq under its tokens-per-minute limit.
+        run: npx tsx eval/run.ts --set "$EVAL_SET" --pause 90 --judge gemini
