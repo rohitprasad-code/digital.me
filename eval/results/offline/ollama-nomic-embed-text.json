@@ -1,0 +1,318 @@
+{
+  "name": "ollama-nomic-embed-text",
+  "model": "ollama:nomic-embed-text",
+  "prefix": null,
+  "chunkSize": "stored (512)",
+  "dims": 768,
+  "corpus": 103,
+  "resumeRawChunks": 2,
+  "questions": 43,
+  "recall5": 0.6042635658914728,
+  "recall10": 0.7891472868217053,
+  "mrr": 0.5780269472129937,
+  "embedMs": 2721,
+  "embeddedNow": 134,
+  "perQuestion": [
+    {
+      "id": "q001",
+      "category": "fact",
+      "r5": 0,
+      "r10": 0.5,
+      "rr": 0.14285714285714285
+    },
+    {
+      "id": "q002",
+      "category": "false-premise",
+      "r5": 0.3333333333333333,
+      "r10": 0.6666666666666666,
+      "rr": 1
+    },
+    {
+      "id": "q004",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q005",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q006",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q007",
+      "category": "multi-hop",
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q008",
+      "category": "time",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q009",
+      "category": "false-premise",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q010",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q011",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q012",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.25
+    },
+    {
+      "id": "q013",
+      "category": "persona",
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.16666666666666666
+    },
+    {
+      "id": "q015",
+      "category": "fact",
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.16666666666666666
+    },
+    {
+      "id": "q016",
+      "category": "fact",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q017",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q018",
+      "category": "time",
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.125
+    },
+    {
+      "id": "q019",
+      "category": "multi-hop",
+      "r5": 0.4,
+      "r10": 0.6,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q020",
+      "category": "false-premise",
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q021",
+      "category": "multi-hop",
+      "r5": 0.5,
+      "r10": 1,
+      "rr": 0.25
+    },
+    {
+      "id": "q022",
+      "category": "time",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q023",
+      "category": "fact",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q024",
+      "category": "time",
+      "r5": 0.6666666666666666,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q025",
+      "category": "multi-hop",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q026",
+      "category": "time",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q027",
+      "category": "false-premise",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q030",
+      "category": "multi-hop",
+      "r5": 0.25,
+      "r10": 0.5,
+      "rr": 0.5
+    },
+    {
+      "id": "q031",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q032",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q033",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q034",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q035",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q036",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q037",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q038",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q039",
+      "category": "fact",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q040",
+      "category": "fact",
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.14285714285714285
+    },
+    {
+      "id": "q041",
+      "category": "time",
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.1111111111111111
+    },
+    {
+      "id": "q042",
+      "category": "time",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q043",
+      "category": "false-premise",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q044",
+      "category": "false-premise",
+      "r5": 0.5,
+      "r10": 1,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q048",
+      "category": "persona",
+      "r5": 0.3333333333333333,
+      "r10": 0.6666666666666666,
+      "rr": 0.5
+    },
+    {
+      "id": "q049",
+      "category": "persona",
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q050",
+      "category": "time",
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    }
+  ]
+}
