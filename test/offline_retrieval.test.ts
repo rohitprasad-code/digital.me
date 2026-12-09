@@ -37,3 +37,21 @@ describe("PREFIXES", () => {
     expect(PREFIXES.nomic).toEqual({ query: "search_query: ", doc: "search_document: " });
   });
 });
+
+import { contextLine } from "../memory/data_processing/context_line";
+describe("contextLine", () => {
+  it("names source, type, item and date", () => {
+    expect(contextLine({ source: "strava", type: "strava_activity", name: "Evening Swim", start_date: "2026-05-17T20:03:29Z" }))
+      .toBe("From Strava › Activity › Evening Swim (2026-05-17):");
+    expect(contextLine({ source: "resume.pdf", type: "document", sectionHeading: "Experience" })).toBe("From Resume › Experience:");
+  });
+});
+
+import { contextualEmbedding } from "../jobs/embedding_pipeline";
+describe("contextualEmbedding flag", () => {
+  it("is off unless CONTEXTUAL_EMBEDDING is on/true/1/yes", () => {
+    expect(contextualEmbedding({})).toBe(false);
+    expect(contextualEmbedding({ CONTEXTUAL_EMBEDDING: "off" })).toBe(false);
+    expect(contextualEmbedding({ CONTEXTUAL_EMBEDDING: "on" })).toBe(true);
+  });
+});

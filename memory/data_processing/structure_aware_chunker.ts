@@ -9,6 +9,8 @@ export interface ChunkingConfig {
   maxChunkTokens: number;
   minChunkTokens: number;
   overlapTokens: number;
+  /** Also carry overlap into a chunk that starts at a paragraph boundary. */
+  boundaryOverlap: boolean;
   preserveTables: boolean;
   preserveCodeBlocks: boolean;
 }
@@ -17,6 +19,7 @@ export const DEFAULT_CHUNKING_CONFIG: ChunkingConfig = {
   maxChunkTokens: 512,
   minChunkTokens: 50,
   overlapTokens: 64,
+  boundaryOverlap: false,
   preserveTables: true,
   preserveCodeBlocks: true,
 };
@@ -47,6 +50,15 @@ export class StructureAwareChunker {
     const trimmed = text.trim();
     if (!trimmed) return 0;
     return enc.encode(trimmed).length;
+  }
+
+  /**
+   * The last `overlapTokens` real tokens of a chunk, as text. Zero means none:
+   * slice(-0) is slice(0), which would copy the whole previous chunk.
+   */
+  private overlapFrom(text: string): string {
+    if (this.config.overlapTokens <= 0) return "";
+    return enc.decode(enc.encode(text).slice(-this.config.overlapTokens)).trim();
   }
 
   public chunk(doc: StructuredDocument, sourceFile?: string): Chunk[] {
@@ -134,9 +146,21 @@ export class StructureAwareChunker {
       }
 
       // Rule 3: Natural Boundaries (Paragraphs)
+      const headingTokens = heading ? this.estimateTokens(heading.content) : 0;
       if (currentTokens + blockTokens <= this.config.maxChunkTokens) {
         currentContent += block.content + "\n\n";
         currentTokens += blockTokens;
+        blockTypes.add(block.type);
+      } else if (headingTokens + blockTokens <= this.config.maxChunkTokens && currentTokens > headingTokens) {
+        // The paragraph fits in a chunk of its own: cut at the paragraph
+        // boundary instead of splitting it into sentences.
+        finalizeChunk();
+        currentContent = heading ? heading.content + "\n\n" : "";
+        const overlap = this.config.boundaryOverlap ? this.overlapFrom(chunks[chunks.length - 1].content) : "";
+        if (overlap) currentContent += overlap + " ";
+        currentContent += block.content + "\n\n";
+        currentTokens = this.estimateTokens(currentContent);
+        blockTypes = new Set<string>(heading ? ["heading"] : []);
         blockTypes.add(block.type);
       } else {
         // Simple sentence-level splitting if paragraph is too large
@@ -150,12 +174,7 @@ export class StructureAwareChunker {
           ) {
             finalizeChunk();
 
-            // Overlap logic
-            // Overlap by real tokens: encode, keep the tail, decode back to text.
-            const prevTokens = enc.encode(chunks[chunks.length - 1].content);
-            const overlapContent = enc
-              .decode(prevTokens.slice(-this.config.overlapTokens))
-              .trim();
+            const overlapContent = this.overlapFrom(chunks[chunks.length - 1].content);
 
             currentContent = heading ? heading.content + "\n\n" : "";
             if (overlapContent) {

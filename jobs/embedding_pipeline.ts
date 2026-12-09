@@ -2,6 +2,15 @@ import crypto from "crypto";
 import { VectorStore, Document } from "../memory/vector_store";
 import { embeddingModelId, getEmbeddingProvider } from "../model/providers/embeddings";
 import { log } from "../utils/logger";
+import { withContext } from "../memory/data_processing/context_line";
+
+/**
+ * CONTEXTUAL_EMBEDDING=on stores every chunk with a "From Resume › Experience ›
+ * ..." line in front, so embeddings, full-text search and the LLM all see it.
+ * Off by default: switching it changes `_embeddedBy`, so every row re-embeds.
+ */
+export const contextualEmbedding = (env: Record<string, string | undefined> = process.env) =>
+  /^(on|true|1|yes)$/i.test(env.CONTEXTUAL_EMBEDDING ?? "");
 
 /** Texts per embedding call: fewer requests, fewer rate-limit hits. */
 export const EMBED_BATCH = 32;
@@ -16,7 +25,7 @@ export class EmbeddingPipeline {
     this.vectorStore = vectorStore;
     // The embedding model, not the chat model: rows embedded by another model
     // are in a different vector space and must be re-embedded.
-    this.currentProvider = embeddingModelId();
+    this.currentProvider = embeddingModelId() + (contextualEmbedding() ? "+ctx" : "");
     this.seenContentHashes = new Set<string>();
   }
 
@@ -45,6 +54,7 @@ export class EmbeddingPipeline {
     metadata: Record<string, unknown> = {},
     rawSource?: string,
   ): Promise<Document | null> {
+    if (contextualEmbedding()) content = withContext(content, metadata);
     const inputForHashing = rawSource || content;
     const contentHash = this.generateHash(inputForHashing, metadata);
 
@@ -110,6 +120,7 @@ export class EmbeddingPipeline {
     batch: { content: string; metadata: Record<string, unknown>; rawSource?: string }[]
   ): Promise<(Document | null)[]> {
     if (batch.length === 0) return [];
+    if (contextualEmbedding()) batch = batch.map((b) => ({ ...b, content: withContext(b.content, b.metadata) }));
 
     const allDocs = await this.getAllDocs();
     const existingProviderDocs = allDocs.filter(
