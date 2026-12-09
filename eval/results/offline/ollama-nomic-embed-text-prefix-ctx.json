@@ -1,0 +1,367 @@
+{
+  "name": "ollama-nomic-embed-text-prefix-ctx",
+  "model": "ollama:nomic-embed-text",
+  "prefix": "nomic",
+  "chunkSize": "stored (512)",
+  "overlap": 64,
+  "boundaryOverlap": false,
+  "context": true,
+  "dims": 768,
+  "corpus": 103,
+  "resumeRawChunks": 2,
+  "questions": 43,
+  "recall5": 0.7333333333333334,
+  "recall10": 0.889922480620155,
+  "mrr": 0.6605481727574749,
+  "resumeQuestions": 15,
+  "resumeRecall5": 0.8555555555555555,
+  "resumeMrr": 0.7744444444444445,
+  "embedMs": 1892,
+  "embeddedNow": 92,
+  "perQuestion": [
+    {
+      "id": "q001",
+      "category": "fact",
+      "resume": true,
+      "r5": 0.5,
+      "r10": 0.5,
+      "rr": 0.5
+    },
+    {
+      "id": "q002",
+      "category": "false-premise",
+      "resume": true,
+      "r5": 0.6666666666666666,
+      "r10": 0.6666666666666666,
+      "rr": 1
+    },
+    {
+      "id": "q004",
+      "category": "fact",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q005",
+      "category": "fact",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q006",
+      "category": "fact",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q007",
+      "category": "multi-hop",
+      "resume": true,
+      "r5": 0.5,
+      "r10": 1,
+      "rr": 0.2
+    },
+    {
+      "id": "q008",
+      "category": "time",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q009",
+      "category": "false-premise",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q010",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q011",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q012",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q013",
+      "category": "persona",
+      "resume": false,
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q015",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q016",
+      "category": "fact",
+      "resume": false,
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.16666666666666666
+    },
+    {
+      "id": "q017",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q018",
+      "category": "time",
+      "resume": false,
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.14285714285714285
+    },
+    {
+      "id": "q019",
+      "category": "multi-hop",
+      "resume": false,
+      "r5": 0.2,
+      "r10": 0.6,
+      "rr": 1
+    },
+    {
+      "id": "q020",
+      "category": "false-premise",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q021",
+      "category": "multi-hop",
+      "resume": false,
+      "r5": 0.5,
+      "r10": 1,
+      "rr": 0.5
+    },
+    {
+      "id": "q022",
+      "category": "time",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.2
+    },
+    {
+      "id": "q023",
+      "category": "fact",
+      "resume": false,
+      "r5": 0,
+      "r10": 0,
+      "rr": 0
+    },
+    {
+      "id": "q024",
+      "category": "time",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q025",
+      "category": "multi-hop",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q026",
+      "category": "time",
+      "resume": false,
+      "r5": 0.5,
+      "r10": 0.5,
+      "rr": 1
+    },
+    {
+      "id": "q027",
+      "category": "false-premise",
+      "resume": false,
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.14285714285714285
+    },
+    {
+      "id": "q030",
+      "category": "multi-hop",
+      "resume": true,
+      "r5": 0.5,
+      "r10": 0.5,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q031",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q032",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q033",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q034",
+      "category": "fact",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q035",
+      "category": "fact",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q036",
+      "category": "fact",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q037",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q038",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q039",
+      "category": "fact",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q040",
+      "category": "fact",
+      "resume": false,
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.14285714285714285
+    },
+    {
+      "id": "q041",
+      "category": "time",
+      "resume": false,
+      "r5": 0,
+      "r10": 1,
+      "rr": 0.125
+    },
+    {
+      "id": "q042",
+      "category": "time",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.2
+    },
+    {
+      "id": "q043",
+      "category": "false-premise",
+      "resume": false,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    },
+    {
+      "id": "q044",
+      "category": "false-premise",
+      "resume": false,
+      "r5": 0.5,
+      "r10": 0.5,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q048",
+      "category": "persona",
+      "resume": true,
+      "r5": 0.6666666666666666,
+      "r10": 1,
+      "rr": 0.25
+    },
+    {
+      "id": "q049",
+      "category": "persona",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 0.3333333333333333
+    },
+    {
+      "id": "q050",
+      "category": "time",
+      "resume": true,
+      "r5": 1,
+      "r10": 1,
+      "rr": 1
+    }
+  ]
+}

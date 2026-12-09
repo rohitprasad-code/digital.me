@@ -118,7 +118,10 @@ async function main() {
   const prefix = arg("--prefix") ? PREFIXES[arg("--prefix")!] : { query: "", doc: "" };
   const chunkSize = arg("--chunk") ? Number(arg("--chunk")) : undefined;
   const rawOnly = process.argv.includes("--raw-only");
-  const name = arg("--name") ?? `${model.replace(/[:/]/g, "-")}${arg("--prefix") ? "-prefix" : ""}${rawOnly ? "-raw" : ""}${chunkSize ? `-c${chunkSize}` : ""}`;
+  const overlap = arg("--overlap") ? Number(arg("--overlap")) : undefined;
+  const boundaryOverlap = process.argv.includes("--boundary-overlap");
+  const withCtx = process.argv.includes("--context");
+  const name = arg("--name") ?? `${model.replace(/[:/]/g, "-")}${arg("--prefix") ? "-prefix" : ""}${rawOnly ? "-raw" : ""}${chunkSize ? `-c${chunkSize}` : ""}${overlap !== undefined ? `-o${overlap}` : ""}${boundaryOverlap ? "-bo" : ""}${withCtx ? "-ctx" : ""}`;
 
   const postgres = (await import("postgres")).default;
   const db = postgres((process.env.DATABASE_URL || "").replace(/^['"]|['"]$/g, ""), { max: 1 });
@@ -133,7 +136,7 @@ async function main() {
     const { processDocument } = await import("../memory/data_processing");
     const { text } = await new PDFParse({ data: readFileSync("public/documents/resume.pdf") }).getText();
     docs = rechunkResume(docs, text, chunkSize, (t, max) =>
-      processDocument(t, "resume.pdf", { maxChunkTokens: max }).map((c) => ({ content: c.content, metadata: { ...c.metadata } })),
+      processDocument(t, "resume.pdf", { maxChunkTokens: max, ...(overlap !== undefined && { overlapTokens: overlap }), boundaryOverlap }).map((c) => ({ content: c.content, metadata: { ...c.metadata } })),
     );
   }
 
@@ -142,7 +145,8 @@ async function main() {
   const questions = readFileSync("eval/questions.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
     .filter((q: { gold_chunks?: GoldChunk[] }) => q.gold_chunks?.length);
 
-  const docEmb = await embedCached(model, docs.map((d) => prefix.doc + d.content));
+  const { withContext } = await import("../memory/data_processing/context_line");
+  const docEmb = await embedCached(model, docs.map((d) => prefix.doc + (withCtx ? withContext(d.content, d.metadata) : d.content)));
   const qEmb = await embedCached(model, questions.map((q: { question: string }) => prefix.query + q.question));
 
   const per = questions.map((q: { id: string; category: string; gold_chunks: GoldChunk[] }, i: number) => {
@@ -153,7 +157,7 @@ async function main() {
   });
   const resumeRaw = docs.filter((d) => d.metadata.source === "resume.pdf" && d.metadata.type === "document");
   const summary = {
-    name, model, prefix: arg("--prefix") ?? null, chunkSize: chunkSize ?? "stored (512)",
+    name, model, prefix: arg("--prefix") ?? null, chunkSize: chunkSize ?? "stored (512)", overlap: overlap ?? 64, boundaryOverlap, context: withCtx,
     dims: docEmb.vectors[0].length, corpus: docs.length, resumeRawChunks: resumeRaw.length, questions: per.length,
     recall5: mean(per.map((p) => p.r5)), recall10: mean(per.map((p) => p.r10)), mrr: mean(per.map((p) => p.rr)),
     resumeQuestions: per.filter((p) => p.resume).length,
