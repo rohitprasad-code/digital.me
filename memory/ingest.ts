@@ -1,3 +1,4 @@
+import { aggregateFacts } from "./data_processing/aggregate_facts";
 import path from "path";
 import fs from "fs";
 import { log, logger } from "../utils/logger";
@@ -373,6 +374,16 @@ async function ingest(options?: {
         err instanceof Error ? err.message : String(err),
       );
     }
+  }
+
+  // Counts and maximums across many chunks ("how many repos", "longest
+  // run") that no single chunk holds. Before pruning, so they count as seen.
+  try {
+    for (const fact of aggregateFacts(await vectorStore.getAllDocuments())) {
+      await pipeline.syncDocument(fact.text, { ...fact.metadata, itemKey: fact.itemKey });
+    }
+  } catch (err) {
+    log.error("Failed to sync aggregate facts", err instanceof Error ? err.message : String(err));
   }
 
   // Final step: remove chunks this full run no longer produces (e.g. after a chunker change)
