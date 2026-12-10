@@ -164,10 +164,24 @@ export async function POST(req: NextRequest) {
             queryLower.includes("workstation")
           );
 
+          // A dated activity question ("on 15 August 2026", "in January 2026")
+          // searches only that window; the embedding alone can't match dates.
+          const range = targetCategory === "dynamic" ? router.dateRange(lastMessage.content) : null;
+          if (range) logger.log(`Router /date: ${range.label}`);
+
           if (!isConversational && !isPurePresence) {
-            dbSearchPromise = vectorStore.search(lastMessage.content, 10, {
-              category: targetCategory,
-            });
+            dbSearchPromise = vectorStore
+              .search(lastMessage.content, 10, {
+                category: targetCategory,
+                ...(range && { occurredAfter: range.after, occurredBefore: range.before }),
+              })
+              .then((r) =>
+                // Nothing on that day: fall back to the undated search, so the
+                // model can still say what's nearby instead of seeing nothing.
+                r.length === 0 && range
+                  ? vectorStore.search(lastMessage.content, 10, { category: targetCategory })
+                  : r,
+              );
           }
 
           if (targetCategory === "dynamic") {

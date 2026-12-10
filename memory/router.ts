@@ -1,3 +1,4 @@
+import { parseDateRange, type DateRange } from "./date_range";
 import fs from "fs";
 import path from "path";
 import { getLLMProvider } from "@/model/providers/provider";
@@ -210,6 +211,12 @@ export class MemoryRouter {
       return MemoryType.DYNAMIC;
     }
 
+    // "What did you do on 15 August 2026?" names no activity, but a specific
+    // day or month plus "what did you do" is a question about the activity log.
+    if (parseDateRange(query) && /\b(what|anything)\b.*\b(did|do|done)\b|\bwhere were you\b/i.test(query)) {
+      return MemoryType.DYNAMIC;
+    }
+
     // Default to Static memory (Resume, Projects, Knowledge)
     return MemoryType.STATIC;
   }
@@ -243,6 +250,11 @@ export class MemoryRouter {
       console.error("Router LLM failed, falling back to keywords", error);
       return this.routeWithKeywords(query);
     }
+  }
+
+  /** The time window the question is about, if it names one. */
+  dateRange(query: string, now?: Date): DateRange | null {
+    return parseDateRange(query, now);
   }
 
   // ---------- Intent detection (which personality to use) ----------
