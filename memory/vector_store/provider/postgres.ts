@@ -11,7 +11,8 @@ function getDb() {
   if (!sql) {
     const dbUrl = (process.env.DATABASE_URL || "").replace(/^['"]|['"]$/g, "");
     sql = postgres(dbUrl, {
-      ssl: "require",
+      // Neon needs TLS; a local Postgres (tests, CI service) has none.
+      ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl) ? false : "require",
       max: 10,
       idle_timeout: 15,
       onnotice: (n) => {
@@ -152,7 +153,11 @@ export class PostgresVectorStore {
         DO UPDATE SET last_updated_at = NOW(), occurred_at = EXCLUDED.occurred_at
       `;
     } catch (error) {
+      // Rethrow: returning the documents as if stored let the pipeline cache
+      // them and even replace their older versions, deleting data that was
+      // never replaced. Both pipeline callers catch and count the failure.
       console.error("Failed to insert batch of documents into Neon:", error);
+      throw error;
     }
 
     return preparedDocs.map((d) => ({
@@ -278,6 +283,11 @@ export class PostgresVectorStore {
 
     try {
       const cleanQuery = query.replace(/[^\w\s-]/g, " ").trim();
+      // websearch_to_tsquery ANDs the words, so a whole question rarely
+      // matches (4 of 43 eval questions): the text side mostly adds nothing.
+      // OR-ing the words was measured and was worse (recall@10 0.75 -> 0.67:
+      // common words pull in noise), so AND stays until there's a better
+      // keyword query (e.g. names and dates only).
       if (!cleanQuery) {
         return this.pureVectorSearch(queryEmbedding, limit, filter);
       }

@@ -1,6 +1,7 @@
 import { Document, IVectorStore, VectorSearchFilter } from "./types";
 import { PostgresVectorStore } from "./provider/postgres";
 import { JsonVectorStore } from "./provider/json";
+import { QdrantVectorStore } from "./provider/qdrant";
 import { logger } from "../../utils/logger";
 
 export * from "./types";
@@ -13,7 +14,9 @@ export class VectorStore implements IVectorStore {
   private store: IVectorStore;
 
   constructor(storageFile?: string) {
-    if (process.env.DATABASE_URL) {
+    if (process.env.VECTOR_STORE === "qdrant") {
+      this.store = new QdrantVectorStore();
+    } else if (process.env.DATABASE_URL) {
       this.store = new PostgresVectorStore();
     } else {
       this.store = new JsonVectorStore(storageFile);

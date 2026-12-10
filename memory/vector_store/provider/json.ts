@@ -60,6 +60,11 @@ export class JsonVectorStore {
     metadata: Record<string, unknown> = {},
     autoSave: boolean = true,
   ): Promise<Document> {
+    // Mixed lengths would make cosine meaningless; Postgres and Qdrant reject them too.
+    const dims = this.documents.find((d) => d.embedding?.length)?.embedding?.length;
+    if (dims && embedding.length !== dims) {
+      throw new Error(`Embedding has ${embedding.length} dimensions, store expects ${dims}`);
+    }
     const contentHash =
       (metadata._contentHash as string) ||
       crypto.createHash("sha256").update(content).digest("hex");
