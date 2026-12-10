@@ -4,7 +4,25 @@ export interface VectorSearchFilter {
   category?: MemoryCategory | MemoryCategory[];
   excludeCategory?: MemoryCategory[];
   source?: string;
+  /** Only documents whose occurredAt is on or after this time. */
+  occurredAfter?: Date | string;
+  /** Only documents whose occurredAt is on or before this time. */
+  occurredBefore?: Date | string;
   [key: string]: unknown;
+}
+
+/** Filter keys with their own meaning; every other key is a metadata equality match. */
+export const RESERVED_FILTER_KEYS = new Set(["category", "excludeCategory", "occurredAfter", "occurredBefore"]);
+
+/** The filter's time range as ISO strings (null = open end). Throws on an invalid date. */
+export function occurredRange(filter?: VectorSearchFilter): { after: string | null; before: string | null } {
+  const iso = (v: Date | string | undefined, name: string) => {
+    if (v === undefined || v === null || v === "") return null;
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) throw new Error(`Invalid ${name}: ${String(v)}`);
+    return d.toISOString();
+  };
+  return { after: iso(filter?.occurredAfter, "occurredAfter"), before: iso(filter?.occurredBefore, "occurredBefore") };
 }
 
 export interface Document {
