@@ -1,5 +1,5 @@
 /**
- * Week 4 Day 2: are the stored vectors normalized, and does the query use the
+ * Are the stored vectors normalized, and does the query use the
  * HNSW index? Reads up to 100 stored embeddings, prints their L2 lengths, and
  * EXPLAINs the vector search with the same operator the app uses.
  *   npx tsx -r dotenv/config eval/vector_norms.ts dotenv_config_path=.env.local

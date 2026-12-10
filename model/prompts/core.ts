@@ -88,7 +88,7 @@ ${facts}
 }
 
 // Built once at import: the prompt is static per mode, so it stays a
-// cacheable prefix (see Week 1 Day 2).
+// cacheable prefix.
 const PROMPTS: Record<ContextMode, string> = {
   default: buildPrompt(MODES.default),
   recruiter: buildPrompt(MODES.recruiter),

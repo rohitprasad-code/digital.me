@@ -1,5 +1,5 @@
 /**
- * Offline retrieval experiments (Week 4 Days 3–4). Loads the stored chunks,
+ * Offline retrieval experiments. Loads the stored chunks,
  * optionally re-chunks the resume's raw text at a given size, embeds the
  * corpus and the questions with the chosen model IN MEMORY (the database is
  * never written), and scores vector-only top-10 retrieval against the gold

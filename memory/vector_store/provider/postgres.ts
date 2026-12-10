@@ -300,6 +300,22 @@ export class PostgresVectorStore {
       const hasExtra = Object.keys(extraFilters).length > 0;
       const extraFiltersJson = hasExtra ? JSON.stringify(extraFilters) : "{}";
 
+      // Hybrid search with Reciprocal Rank Fusion (RRF), in one round trip:
+      //  1. vector_search: the limit*4 nearest chunks by cosine distance
+      //     (`<=>`), numbered 1..n by row_number(). At ~100 rows the planner
+      //     prefers a seq scan + top-N sort over the HNSW index (EXPLAIN:
+      //     0.4 ms warm); the index takes over as the table grows.
+      //  2. text_search: the limit*4 best full-text matches. `@@` filters to
+      //     chunks containing the query terms (served by the GIN index on
+      //     to_tsvector(content)); ts_rank_cd orders them by term density.
+      //     websearch_to_tsquery accepts free text without syntax errors.
+      //  Both share the same category/metadata filters, so neither list can
+      //  smuggle in a chunk the other was told to exclude.
+      //  3. Final SELECT: each chunk scores 1/(60+rank) per list it appears in
+      //     (0 when absent). Ranks, not raw scores, are fused, so cosine and
+      //     ts_rank never need to be on the same scale; k=60 damps the gap
+      //     between rank 1 and rank 2. A chunk in both lists beats one that
+      //     tops only one.
       const rows = await db`
         WITH vector_search AS (
           SELECT 

@@ -1,0 +1,88 @@
+{
+  "n": 50000,
+  "dims": 768,
+  "queries": 100,
+  "k": 10,
+  "results": [
+    {
+      "name": "exact (seq scan)",
+      "recall10": 1,
+      "p50ms": 79.88,
+      "p95ms": 81.43
+    },
+    {
+      "name": "hnsw m=16 efc=64 ef_search=10",
+      "recall10": 0.746,
+      "p50ms": 1.24,
+      "p95ms": 1.51,
+      "buildMs": 14603,
+      "size": "195 MB"
+    },
+    {
+      "name": "hnsw m=16 efc=64 ef_search=40",
+      "recall10": 0.931,
+      "p50ms": 1.36,
+      "p95ms": 1.86,
+      "buildMs": 14603,
+      "size": "195 MB"
+    },
+    {
+      "name": "hnsw m=16 efc=64 ef_search=100",
+      "recall10": 0.979,
+      "p50ms": 1.49,
+      "p95ms": 2.44,
+      "buildMs": 14603,
+      "size": "195 MB"
+    },
+    {
+      "name": "ivfflat lists=224 probes=1",
+      "recall10": 0.766,
+      "p50ms": 1.04,
+      "p95ms": 1.84,
+      "buildMs": 2659,
+      "size": "197 MB"
+    },
+    {
+      "name": "ivfflat lists=224 probes=5",
+      "recall10": 0.984,
+      "p50ms": 1.49,
+      "p95ms": 3.25,
+      "buildMs": 2659,
+      "size": "197 MB"
+    },
+    {
+      "name": "ivfflat lists=224 probes=10",
+      "recall10": 0.994,
+      "p50ms": 1.78,
+      "p95ms": 2.78,
+      "buildMs": 2659,
+      "size": "197 MB"
+    },
+    {
+      "name": "ivfflat lists=224 probes=20",
+      "recall10": 0.999,
+      "p50ms": 2.59,
+      "p95ms": 3.93,
+      "buildMs": 2659,
+      "size": "197 MB"
+    },
+    {
+      "name": "after +50% shifted inserts: exact",
+      "recall10": 1,
+      "p50ms": 127,
+      "p95ms": 147.79
+    },
+    {
+      "name": "after inserts: ivfflat probes=10 (stale centroids)",
+      "recall10": 0.997,
+      "p50ms": 3.81,
+      "p95ms": 7.56
+    },
+    {
+      "name": "after REINDEX: ivfflat probes=10",
+      "recall10": 0.998,
+      "p50ms": 2.98,
+      "p95ms": 6.72
+    }
+  ]
+}
