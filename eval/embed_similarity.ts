@@ -1,5 +1,5 @@
 /**
- * Week 4 Day 1: what an embedding captures. Embeds 20 sentences (jobs,
+ * What an embedding captures. Embeds 20 sentences (jobs,
  * running, code, and tricky pairs: negation, numbers, dates, names) and
  * prints the 20×20 cosine similarity matrix plus the tricky pairs.
  *   npx tsx -r dotenv/config eval/embed_similarity.ts dotenv_config_path=.env.local [--provider gemini|ollama]
