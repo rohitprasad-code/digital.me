@@ -2,7 +2,7 @@ import { getEmbeddingProvider } from "../../../model/providers/embeddings";
 import { v4 as uuidv4 } from "uuid";
 import crypto from "crypto";
 import postgres from "postgres";
-import { Document, VectorSearchFilter, HallucinationLog } from "../types";
+import { Document, VectorSearchFilter, HallucinationLog, RESERVED_FILTER_KEYS, occurredRange } from "../types";
 import { logger } from "../../../utils/logger";
 
 let sql: postgres.Sql;
@@ -216,13 +216,17 @@ export class PostgresVectorStore {
     const extraFilters: Record<string, unknown> = {};
     if (filter) {
       for (const [key, value] of Object.entries(filter)) {
-        if (key !== "category" && key !== "excludeCategory") {
+        if (!RESERVED_FILTER_KEYS.has(key)) {
           extraFilters[key] = value;
         }
       }
     }
     const hasExtra = Object.keys(extraFilters).length > 0;
-    const extraFiltersJson = hasExtra ? JSON.stringify(extraFilters) : "{}";
+    const { after: occurredAfter, before: occurredBefore } = occurredRange(filter);
+    // db.json sends a jsonb object. JSON.stringify(...)::jsonb arrived as a jsonb
+    // *string*, so `metadata @> ...` never matched and every metadata filter
+    // returned nothing.
+    const extraFiltersJson = db.json(extraFilters as postgres.JSONValue);
 
     try {
       const rows = await db`
@@ -238,8 +242,10 @@ export class PostgresVectorStore {
         WHERE 
           (${hasCategory} = FALSE OR metadata->>'category' = ANY(${categoryVal}))
           AND (${hasExclude} = FALSE OR metadata->>'category' IS NULL OR NOT (metadata->>'category' = ANY(${excludeCategories})))
-          AND (${hasExtra} = FALSE OR metadata @> ${extraFiltersJson}::jsonb)
+          AND (${hasExtra} = FALSE OR metadata @> ${extraFiltersJson})
           AND (${!hasCategory && !hasExclude} = FALSE OR metadata->>'category' IS NULL OR metadata->>'category' != 'system')
+          AND (${occurredAfter}::timestamptz IS NULL OR occurred_at >= ${occurredAfter}::timestamptz)
+          AND (${occurredBefore}::timestamptz IS NULL OR occurred_at <= ${occurredBefore}::timestamptz)
         ORDER BY embedding <=> ${JSON.stringify(queryEmbedding)}::vector
         LIMIT ${limit}
       `;
@@ -292,13 +298,15 @@ export class PostgresVectorStore {
       const extraFilters: Record<string, unknown> = {};
       if (filter) {
         for (const [key, value] of Object.entries(filter)) {
-          if (key !== "category" && key !== "excludeCategory") {
+          if (!RESERVED_FILTER_KEYS.has(key)) {
             extraFilters[key] = value;
           }
         }
       }
       const hasExtra = Object.keys(extraFilters).length > 0;
-      const extraFiltersJson = hasExtra ? JSON.stringify(extraFilters) : "{}";
+      const { after: occurredAfter, before: occurredBefore } = occurredRange(filter);
+      // db.json sends a jsonb object (see pureVectorSearch).
+      const extraFiltersJson = db.json(extraFilters as postgres.JSONValue);
 
       // Hybrid search with Reciprocal Rank Fusion (RRF), in one round trip:
       //  1. vector_search: the limit*4 nearest chunks by cosine distance
@@ -325,8 +333,10 @@ export class PostgresVectorStore {
           WHERE 
             (${hasCategory} = FALSE OR metadata->>'category' = ANY(${categoryVal}))
             AND (${hasExclude} = FALSE OR metadata->>'category' IS NULL OR NOT (metadata->>'category' = ANY(${excludeCategories})))
-            AND (${hasExtra} = FALSE OR metadata @> ${extraFiltersJson}::jsonb)
+            AND (${hasExtra} = FALSE OR metadata @> ${extraFiltersJson})
             AND (${!hasCategory && !hasExclude} = FALSE OR metadata->>'category' IS NULL OR metadata->>'category' != 'system')
+            AND (${occurredAfter}::timestamptz IS NULL OR occurred_at >= ${occurredAfter}::timestamptz)
+            AND (${occurredBefore}::timestamptz IS NULL OR occurred_at <= ${occurredBefore}::timestamptz)
           ORDER BY embedding <=> ${JSON.stringify(queryEmbedding)}::vector
           LIMIT ${limit * 4}
         ),
@@ -338,8 +348,10 @@ export class PostgresVectorStore {
           WHERE 
             (${hasCategory} = FALSE OR metadata->>'category' = ANY(${categoryVal}))
             AND (${hasExclude} = FALSE OR metadata->>'category' IS NULL OR NOT (metadata->>'category' = ANY(${excludeCategories})))
-            AND (${hasExtra} = FALSE OR metadata @> ${extraFiltersJson}::jsonb)
+            AND (${hasExtra} = FALSE OR metadata @> ${extraFiltersJson})
             AND (${!hasCategory && !hasExclude} = FALSE OR metadata->>'category' IS NULL OR metadata->>'category' != 'system')
+            AND (${occurredAfter}::timestamptz IS NULL OR occurred_at >= ${occurredAfter}::timestamptz)
+            AND (${occurredBefore}::timestamptz IS NULL OR occurred_at <= ${occurredBefore}::timestamptz)
             AND to_tsvector('english', content) @@ websearch_to_tsquery('english', ${cleanQuery})
           ORDER BY ts_rank_cd(to_tsvector('english', content), websearch_to_tsquery('english', ${cleanQuery})) DESC
           LIMIT ${limit * 4}

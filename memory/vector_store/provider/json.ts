@@ -5,7 +5,7 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { VECTOR_DIR } from "../../../utils/paths";
-import { Document, VectorSearchFilter, MemoryCategory, HallucinationLog } from "../types";
+import { Document, VectorSearchFilter, MemoryCategory, HallucinationLog, RESERVED_FILTER_KEYS, occurredRange } from "../types";
 
 export class JsonVectorStore {
   private documents: Document[] = [];
@@ -158,10 +158,20 @@ export class JsonVectorStore {
         );
       }
 
-      // 3. generic other dynamic filters
+      // 3. time range on occurredAt; undated documents never match a range
+      const { after, before } = occurredRange(filter);
+      if (after || before) {
+        docsToSearch = docsToSearch.filter((doc) => {
+          if (!doc.occurredAt) return false;
+          const t = new Date(doc.occurredAt).toISOString();
+          return (!after || t >= after) && (!before || t <= before);
+        });
+      }
+
+      // 4. generic other dynamic filters
       docsToSearch = docsToSearch.filter((doc) => {
         for (const [key, val] of Object.entries(filter)) {
-          if (key === "category" || key === "excludeCategory") continue;
+          if (RESERVED_FILTER_KEYS.has(key)) continue;
           if (doc.metadata?.[key] !== val) return false;
         }
         return true;

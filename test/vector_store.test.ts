@@ -3,6 +3,7 @@ import { VectorStore, IVectorStore } from "../memory/vector_store";
 import { JsonVectorStore } from "../memory/vector_store/provider/json";
 import { PostgresVectorStore } from "../memory/vector_store/provider/postgres";
 import * as embeddings from "../model/providers/embeddings";
+import { occurredRange } from "../memory/vector_store/types";
 
 const mockSql = vi.fn().mockImplementation(() => Promise.resolve([]));
 vi.mock("postgres", () => {
@@ -212,5 +213,42 @@ describe("VectorStore wrapper close", () => {
     const store = new VectorStore("test_store.json");
     // Ensure it doesn't throw
     await expect(store.close()).resolves.not.toThrow();
+  });
+});
+
+describe("occurredAfter / occurredBefore filters", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(embeddings, "getEmbeddingProvider").mockReturnValue(mockEmbedder);
+  });
+  const day = 24 * 3600 * 1000;
+  const now = Date.now();
+  const makeStore = () => {
+    const store = new JsonVectorStore("test_time_filter_store.json");
+    store.setDocuments([
+      { id: "old", content: "Strava run", metadata: { category: "dynamic", source: "strava" }, occurredAt: new Date(now - 30 * day), embedding: [1, 0, 0] },
+      { id: "recent", content: "Strava run", metadata: { category: "dynamic", source: "strava" }, occurredAt: new Date(now - 2 * day), embedding: [1, 0, 0] },
+      { id: "today", content: "Strava run", metadata: { category: "dynamic", source: "strava" }, occurredAt: new Date(now - 1000), embedding: [1, 0, 0] },
+      { id: "undated", content: "Strava run", metadata: { category: "dynamic", source: "strava" }, embedding: [1, 0, 0] },
+    ]);
+    return store;
+  };
+
+  it("Strava runs in the last 7 days returns only recent activities", async () => {
+    const results = await makeStore().search("strava run", 10, { source: "strava", occurredAfter: new Date(now - 7 * day) });
+    expect(results.map((r) => r.doc.id).sort()).toEqual(["recent", "today"]);
+  });
+
+  it("occurredBefore bounds the other end and accepts ISO strings", async () => {
+    const results = await makeStore().search("strava run", 10, {
+      occurredAfter: new Date(now - 40 * day).toISOString(),
+      occurredBefore: new Date(now - 7 * day).toISOString(),
+    });
+    expect(results.map((r) => r.doc.id)).toEqual(["old"]);
+  });
+
+  it("rejects an invalid date instead of silently matching everything", () => {
+    expect(() => occurredRange({ occurredAfter: "last week" })).toThrow(/Invalid occurredAfter/);
+    expect(occurredRange({})).toEqual({ after: null, before: null });
   });
 });
