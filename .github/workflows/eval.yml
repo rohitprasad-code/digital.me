@@ -43,6 +43,11 @@ jobs:
       LLM_FALLBACK: "off"
       GROQ_CHAT_MODEL: openai/gpt-oss-120b
       GEMINI_CHAT_MODEL: gemini-3.5-flash-lite
+      # The grounding check runs on every answer. On Groq it doubled the
+      # tokens per question, and the full set ran out of Groq's 200k tokens
+      # per day after 40 questions. Gemini only gates the answer here; it
+      # never writes one, so the judge still never grades its own answers.
+      GROUNDING_PROVIDER: gemini
       EVAL_SET: ${{ github.event_name == 'schedule' && 'full' || inputs.set || 'smoke' }}
     steps:
       - name: Checkout repository
