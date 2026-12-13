@@ -20,6 +20,8 @@ export class EmbeddingPipeline {
   private currentProvider: string;
   private seenContentHashes: Set<string>;
   private allDocsCache: Document[] | null = null;
+  /** What this run did: unchanged chunks skipped, new or changed ones embedded, failures, older versions replaced. */
+  readonly stats = { skipped: 0, embedded: 0, failed: 0, replaced: 0 };
 
   constructor(vectorStore: VectorStore) {
     this.vectorStore = vectorStore;
@@ -31,7 +33,9 @@ export class EmbeddingPipeline {
 
   private async getAllDocs(): Promise<Document[]> {
     if (!this.allDocsCache) {
-      this.allDocsCache = await this.vectorStore.getAllDocuments();
+      // A copy: the JSON store returns its own array, so pushing new rows into
+      // an alias of it stored every new document twice.
+      this.allDocsCache = [...(await this.vectorStore.getAllDocuments())];
     }
     return this.allDocsCache;
   }
@@ -81,6 +85,7 @@ export class EmbeddingPipeline {
     // so a row with a matching hash counts as embedded unless it has an empty vector.
     if (existingDoc && (existingDoc.embedding?.length ?? 1) > 0) {
       // It's a perfect match, no need to re-embed!
+      this.stats.skipped++;
       return existingDoc;
     }
 
@@ -95,6 +100,7 @@ export class EmbeddingPipeline {
         enrichedMetadata,
         false, // Defer save for batch ingestion
       );
+      this.stats.embedded++;
       if (newDoc && this.allDocsCache) {
         this.allDocsCache.push(newDoc);
       }
@@ -103,6 +109,7 @@ export class EmbeddingPipeline {
       }
       return newDoc;
     } catch (error) {
+      this.stats.failed++;
       log.error(
         "Failed to embed document",
         error instanceof Error ? error.message : "Unknown error",
@@ -149,6 +156,7 @@ export class EmbeddingPipeline {
       );
 
       if (existingDoc && (existingDoc.embedding?.length ?? 1) > 0) {
+        this.stats.skipped++;
         results[i] = existingDoc;
       } else {
         docsToEmbed.push({
@@ -172,9 +180,11 @@ export class EmbeddingPipeline {
         const newDocs = await this.vectorStore.addDocumentsWithEmbeddings(
           slice.map((d, i) => ({ content: d.content, embedding: embeddings[i], metadata: d.enrichedMetadata })),
         );
+        this.stats.embedded += slice.length;
         if (this.allDocsCache) this.allDocsCache.push(...newDocs);
         slice.forEach((d, i) => (results[d.index] = newDocs[i]));
       } catch (error) {
+        this.stats.failed += slice.length;
         log.error(
           `Failed to embed batch of ${slice.length}`,
           error instanceof Error ? error.message : "Unknown error",
@@ -201,6 +211,7 @@ export class EmbeddingPipeline {
     );
     if (older.length === 0) return;
     await this.vectorStore.deleteDocuments(older.map((d) => d.id));
+    this.stats.replaced += older.length;
     const ids = new Set(older.map((d) => d.id));
     this.allDocsCache = all.filter((d) => !ids.has(d.id));
   }
@@ -259,6 +270,10 @@ export class EmbeddingPipeline {
     const seenSources = new Set<string>();
     const all = await this.vectorStore.getAllDocuments();
     for (const doc of all) {
+      // Aggregate facts ("fact:" itemKeys) are computed from other rows, not
+      // re-chunked from a file. Letting them mark "github" or "strava" as seen
+      // would make every legacy row of that source look orphaned.
+      if (String(doc.metadata?.itemKey ?? "").startsWith("fact:")) continue;
       if (this.seenContentHashes.has(String(doc.metadata?._contentHash))) {
         seenSources.add(String(doc.metadata?.source));
       }
@@ -268,6 +283,7 @@ export class EmbeddingPipeline {
       // MCP rows are time-series snapshots (the weekly report reads them), so only
       // file sources — re-chunked from the same file every run — are pruned.
       if (excludedSources.has(source)) return true;
+      if (String(doc.metadata?.itemKey ?? "").startsWith("fact:")) return false;
       return (
         !source.startsWith("system:") &&
         !source.startsWith("mcp:") &&
