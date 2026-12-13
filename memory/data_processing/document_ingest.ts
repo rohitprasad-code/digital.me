@@ -45,7 +45,8 @@ const PROMPT = `Extract the content of the document below as JSON with exactly t
       "details": ["each relevant fact about the item"] }
   ]
 }
-One item per distinct thing (each job, each project, each skill group, ...). Use only information in the document; do not add or infer anything.`;
+One item per distinct thing (each job, each project, each skill group, ...). Use only information in the document; do not add or infer anything.
+Keep every URL: when the text has a Markdown link [text](url) for an item, add a detail "Link: url" to that item.`;
 
 /** Turns extracted data into self-contained chunks: an overview plus one per item. */
 export function toChunks(data: DocumentData): { text: string; meta: Record<string, string> }[] {
