@@ -386,6 +386,7 @@ async function ingest(options?: {
     log.error("Failed to sync aggregate facts", err instanceof Error ? err.message : String(err));
   }
 
+  let pruned = 0;
   // Final step: remove chunks this full run no longer produces (e.g. after a chunker change)
   if (options?.prune) {
     const orphans = await pipeline.pruneUnseenDocuments(
@@ -398,6 +399,7 @@ async function ingest(options?: {
       bySource[src] = (bySource[src] ?? 0) + 1;
     }
     console.table(bySource);
+    if (options.prune === "apply") pruned = orphans.length;
   }
 
   // Save system sync marker for future differential runs
@@ -412,6 +414,11 @@ async function ingest(options?: {
   } catch (err) {
     log.error("Failed to write system sync marker", err);
   }
+
+  // Idempotency check: a second run over unchanged data should embed ~0
+  // (only the sync marker, whose timestamp changes every run).
+  const { skipped, embedded, failed, replaced } = pipeline.stats;
+  log.info(`Sync /counts: skipped=${skipped} embedded=${embedded} failed=${failed} replaced=${replaced} pruned=${pruned}`);
 
   try {
     log.info("Saving vector store...");
