@@ -51,7 +51,10 @@ export async function verifyGrounding(
     return { safe: true };
   }
 
-  const provider = getLLMProvider(providerName);
+  // GROUNDING_PROVIDER moves the check to another provider's quota. The
+  // nightly eval sets it: answers plus checks on one Groq model needed
+  // ~250k tokens for 50 questions, over Groq's 200k-per-day free limit.
+  const provider = getLLMProvider(process.env.GROUNDING_PROVIDER || providerName);
 
   // The checker must see the question. Without it, a correct rebuttal like
   // "I work in Pune, not Bangalore" was flagged because "Bangalore" isn't in

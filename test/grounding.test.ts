@@ -2,10 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { verifyGrounding, parseVerdict } from "../model/middleware/grounding";
 
 const mockChat = vi.fn();
+const providerAsked = vi.fn();
 
 vi.mock("../model/providers/provider", () => {
   return {
-    getLLMProvider: () => ({
+    getLLMProvider: (name?: string) => (providerAsked(name), {
       chat: mockChat,
       chatStream: async function* () {},
       healthCheck: async () => {},
@@ -66,5 +67,18 @@ describe("parseVerdict", () => {
 
   it("keeps the feedback text of an UNSAFE verdict", () => {
     expect(parseVerdict("Reasoning.\nUNSAFE: claims Infosys").feedback).toBe("claims Infosys");
+  });
+});
+
+describe("GROUNDING_PROVIDER", () => {
+  it("runs the check on the configured provider instead of the answering one", async () => {
+    process.env.GROUNDING_PROVIDER = "gemini";
+    mockChat.mockResolvedValueOnce({ content: "SAFE" });
+    await verifyGrounding("I live in Ranchi.", "I live in Ranchi.", "groq");
+    expect(providerAsked).toHaveBeenLastCalledWith("gemini");
+    delete process.env.GROUNDING_PROVIDER;
+    mockChat.mockResolvedValueOnce({ content: "SAFE" });
+    await verifyGrounding("I live in Ranchi.", "I live in Ranchi.", "groq");
+    expect(providerAsked).toHaveBeenLastCalledWith("groq");
   });
 });
