@@ -2,6 +2,7 @@ import { ToolDefinition, ToolParameters } from "./types";
 import { McpClientManager } from "../../utils/mcp_client";
 import { log } from "../../utils/logger";
 import { registry } from "./unified";
+import { applyOverride, clampArgs, trimToolOutput } from "./tool_overrides";
 
 export const mcpManager = new McpClientManager();
 
@@ -57,15 +58,18 @@ export async function initializeMcpTools(relevantServers?: string[]) {
             continue;
           }
           
+          const override = serverConfig.toolOverrides?.[tool.name];
+          const { description, inputSchema } = applyOverride(tool as Parameters<typeof applyOverride>[0], override);
+
           const definition: ToolDefinition = {
             name: namespacedName,
-            description: tool.description || "",
-            parameters: (tool.inputSchema || { type: "object", properties: {} }) as ToolParameters,
+            description,
+            parameters: inputSchema as unknown as ToolParameters,
             execute: async (args) => {
-              const sanitizedArgs = (args && typeof args === "object") ? { ...args } : {};
+              const sanitizedArgs = clampArgs((args && typeof args === "object") ? { ...args } : {}, inputSchema);
               
               // Schema-aware safe defaults backfill
-              const schemaProps = (tool.inputSchema?.properties || {}) as Record<string, Record<string, unknown>>;
+              const schemaProps = (inputSchema.properties || {}) as Record<string, Record<string, unknown>>;
               for (const [key, propSchema] of Object.entries(schemaProps)) {
                 if (sanitizedArgs[key] === undefined || sanitizedArgs[key] === null) {
                   if (propSchema.default !== undefined) {
@@ -82,7 +86,11 @@ export async function initializeMcpTools(relevantServers?: string[]) {
                 name: tool.name,
                 arguments: sanitizedArgs,
               });
-              return res.content;
+              // Results go into the context: keep them small.
+              const content = res.content as { type: string; text?: string }[];
+              return Array.isArray(content)
+                ? content.map((c) => (c.type === "text" && c.text ? { ...c, text: trimToolOutput(c.text, override?.outputFields) } : c))
+                : content;
             },
           };
 
@@ -96,8 +104,8 @@ export async function initializeMcpTools(relevantServers?: string[]) {
             type: "function" as const,
             function: {
               name: namespacedName,
-              description: tool.description,
-              parameters: tool.inputSchema,
+              description,
+              parameters: inputSchema,
             },
           });
         }
