@@ -1,3 +1,4 @@
+import { rerank, rerankCandidates } from "../retrieval/rerank";
 import { Document, IVectorStore, VectorSearchFilter } from "./types";
 import { PostgresVectorStore } from "./provider/postgres";
 import { JsonVectorStore } from "./provider/json";
@@ -93,9 +94,15 @@ export class VectorStore implements IVectorStore {
   }
   async search(q: string, l?: number, filter?: VectorSearchFilter) {
     logger.log("DB /select");
-    const results = await this.store.search(q, l, filter);
+    const limit = l ?? 3;
+    const candidates = rerankCandidates(limit);
+    const results = await this.store.search(q, candidates ?? limit, filter);
     logger.log("DB /output");
-    return results;
+    if (candidates === null || results.length === 0) return results;
+    logger.log("Rerank /score");
+    const reranked = await rerank(q, results, limit);
+    logger.log("Rerank /output");
+    return reranked;
   }
   async save() {
     return this.store.save();
