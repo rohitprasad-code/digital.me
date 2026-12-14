@@ -21,7 +21,8 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
 } from "groq-sdk/resources/chat/completions";
-import { getGroqClient, groqModelSelector, reasoningEffortFor } from "../providers/groq/model_selector";
+import { getGroqClient, reasoningEffortFor } from "../providers/groq/model_selector";
+import { withDailyFallback } from "../providers/groq/client";
 import { recordModelUsed } from "../providers/fallback";
 
 const MAX_TOOL_ROUNDS = 5; // safety limit to prevent infinite loops
@@ -72,7 +73,6 @@ export async function runAgentLoop(
     await initializeMcpTools();
   }
   const groq = getGroqClient();
-  const model = await groqModelSelector.resolve();
 
   const messages: ChatCompletionMessageParam[] = [
     { role: "system", content: systemPrompt },
@@ -83,14 +83,17 @@ export async function runAgentLoop(
     signal?.throwIfAborted();
     const response = await withRetry(
       () =>
-        groq.chat.completions.create({
-          model,
-          messages,
-          tools: toolSchemas as unknown as ChatCompletionTool[],
-          tool_choice: "auto",
-          temperature: DEFAULT_TEMPERATURE,
-          ...reasoningEffortFor(model),
-        }, { signal }),
+        // Moves to GROQ_DAILY_FALLBACK_MODEL once the daily token limit is hit.
+        withDailyFallback(undefined, (model) =>
+          groq.chat.completions.create({
+            model,
+            messages,
+            tools: toolSchemas as unknown as ChatCompletionTool[],
+            tool_choice: "auto",
+            temperature: DEFAULT_TEMPERATURE,
+            ...reasoningEffortFor(model),
+          }, { signal }),
+        ),
       { signal, onRetry: logRetry("groq agent") },
     );
 
@@ -163,7 +166,7 @@ export async function runAgentLoop(
   }
 
   // Safety: if we hit the max rounds, ask the LLM to summarize
-  const fallback = await withRetry(() => groq.chat.completions.create({
+  const fallback = await withRetry(() => withDailyFallback(undefined, (model) => groq.chat.completions.create({
     model,
     temperature: DEFAULT_TEMPERATURE,
     messages: [
@@ -175,7 +178,7 @@ export async function runAgentLoop(
       },
     ],
     ...reasoningEffortFor(model),
-  }, { signal }), { signal, onRetry: logRetry("groq agent") });
+  }, { signal })), { signal, onRetry: logRetry("groq agent") });
 
   let fallbackContent =
     fallback.choices[0]?.message?.content ||
