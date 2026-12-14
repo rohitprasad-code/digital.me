@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { runAgentLoop } from "../model/agents/groq_agent";
-import { callKey, withTimeout, Budget, errorResult, loopLimits } from "../model/agents/loop_guards";
+import { callKey, withTimeout, Budget, errorResult, loopLimits, runSettled } from "../model/agents/loop_guards";
 
 vi.mock("../model/registry/tools", () => {
   const TOOL_MAP: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {};
@@ -56,6 +56,38 @@ describe("loop guard helpers", () => {
   it("errorResult wraps anything thrown", () => {
     expect(errorResult(new Error("boom"))).toEqual({ error: "boom" });
     expect(errorResult("bad")).toEqual({ error: "bad" });
+  });
+});
+
+describe("runSettled", () => {
+  const wait = (ms: number, v: unknown) => () => new Promise((r) => setTimeout(() => r(v), ms));
+
+  it("keeps order and isolates a failure", async () => {
+    const out = await runSettled<unknown>([
+      wait(20, "a"),
+      () => Promise.reject(new Error("nope")),
+      wait(5, "c"),
+    ], 5);
+    expect(out[0]).toEqual({ status: "fulfilled", value: "a" });
+    expect(out[1].status).toBe("rejected");
+    expect(out[2]).toEqual({ status: "fulfilled", value: "c" });
+  });
+
+  it("takes about the slowest task's time when parallel, the sum when limit is 1", async () => {
+    const tasks = [wait(40, 1), wait(40, 2), wait(40, 3)];
+    let t = Date.now();
+    await runSettled(tasks, 5);
+    expect(Date.now() - t).toBeLessThan(100);
+    t = Date.now();
+    await runSettled(tasks, 1);
+    expect(Date.now() - t).toBeGreaterThanOrEqual(115);
+  });
+
+  it("never runs more than the limit at once", async () => {
+    let active = 0, peak = 0;
+    const task = async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 10)); active--; };
+    await runSettled(Array.from({ length: 8 }, () => task), 3);
+    expect(peak).toBe(3);
   });
 });
 

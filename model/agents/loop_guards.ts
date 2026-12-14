@@ -67,3 +67,34 @@ export class Budget {
 export function errorResult(error: unknown): { error: string } {
   return { error: error instanceof Error ? error.message : String(error) };
 }
+
+/** How many tool calls from one turn may run at once; 1 runs them in order. */
+export function toolConcurrency(): number {
+  return envInt("AGENT_TOOL_CONCURRENCY", 5);
+}
+
+/**
+ * Runs tasks at most `limit` at a time and reports each one's outcome, like
+ * Promise.allSettled: one failure never rejects the batch or hides the others.
+ * Results keep the order of `tasks`.
+ */
+export async function runSettled<T>(
+  tasks: (() => Promise<T>)[],
+  limit: number,
+): Promise<PromiseSettledResult<T>[]> {
+  const results: PromiseSettledResult<T>[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await tasks[i]() };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  };
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, tasks.length)) }, worker);
+  await Promise.all(workers);
+  return results;
+}
