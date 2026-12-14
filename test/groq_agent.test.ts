@@ -161,7 +161,7 @@ describe("Groq Agent Concurrent Loop & Edge Cases", () => {
       type: "function",
       function: {
         name: "test_concurrency_tool",
-        arguments: "{}",
+        arguments: JSON.stringify({ i: index }), // distinct, so the repeat guard lets them run
       },
     }));
 

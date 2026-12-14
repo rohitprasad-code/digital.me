@@ -25,18 +25,16 @@ import { getGroqClient, reasoningEffortFor } from "../providers/groq/model_selec
 import { withDailyFallback } from "../providers/groq/client";
 import { recordModelUsed } from "../providers/fallback";
 
-const MAX_TOOL_ROUNDS = 5; // safety limit to prevent infinite loops
-const DEFAULT_TOOL_TIMEOUT_MS = 10000; // 10 seconds timeout per tool execution
-const CONCURRENCY_LIMIT = 5; // run up to 5 tools concurrently
+import {
+  loopLimits,
+  withTimeout,
+  callKey,
+  Budget,
+  errorResult,
+  type StopReason,
+} from "./loop_guards";
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`Tool execution timed out after ${timeoutMs}ms`)), timeoutMs)
-    ),
-  ]);
-}
+const CONCURRENCY_LIMIT = 5; // run up to 5 tools concurrently
 
 async function runWithLimit<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
   const results: T[] = new Array(tasks.length);
@@ -79,8 +77,17 @@ export async function runAgentLoop(
     ...userMessages,
   ];
 
-  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+  const limits = loopLimits();
+  const budget = new Budget(limits.budgetMs);
+  const seenCalls = new Set<string>();
+  let stop: StopReason = "max_steps";
+
+  for (let round = 0; round < limits.maxSteps; round++) {
     signal?.throwIfAborted();
+    if (budget.spent()) {
+      stop = "budget";
+      break;
+    }
     const response = await withRetry(
       () =>
         // Moves to GROQ_DAILY_FALLBACK_MODEL once the daily token limit is hit.
@@ -108,11 +115,15 @@ export async function runAgentLoop(
       let content = assistantMessage.content || "";
       content = content.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
       recordModelUsed("groq", response.model);
+      logger.log(`Agent /stop: answer after ${round} tool rounds`);
       return content;
     }
 
     // Append the assistant's message (with tool calls) to the conversation
     messages.push(assistantMessage);
+
+    // The same tool with the same arguments again means the model is stuck.
+    let repeated = false;
 
     // Execute tool calls concurrently with batching/limit and timeout protection
     const toolTasks = assistantMessage.tool_calls.map((toolCall) => {
@@ -127,19 +138,25 @@ export async function runAgentLoop(
 
         logger.log(`MCP /input: ${fnName}`);
 
+        const key = callKey(fnName, fnArgs);
         let result: unknown;
-        try {
-          const executor = TOOL_MAP[fnName];
-          if (!executor) {
-            result = { error: `Unknown tool: ${fnName}` };
-          } else {
-            // Apply timeout to the tool execution
-            result = await withTimeout(executor(fnArgs), DEFAULT_TOOL_TIMEOUT_MS);
+        if (seenCalls.has(key)) {
+          repeated = true;
+          result = { error: `Repeated call: ${fnName} was already called with these arguments. Use the earlier result.` };
+        } else {
+          seenCalls.add(key);
+          try {
+            const executor = TOOL_MAP[fnName];
+            if (!executor) {
+              result = { error: `Unknown tool: ${fnName}` };
+            } else {
+              // A tool gets its own limit, or whatever is left of the budget.
+              const ms = Math.max(1, Math.min(limits.toolTimeoutMs, budget.remaining()));
+              result = await withTimeout(executor(fnArgs), ms);
+            }
+          } catch (error) {
+            result = errorResult(error);
           }
-        } catch (error) {
-          result = {
-            error: `Tool execution failed: ${error instanceof Error ? error.message : String(error)}`,
-          };
         }
 
         const resultStr = JSON.stringify(result);
@@ -163,7 +180,13 @@ export async function runAgentLoop(
 
     const results = await runWithLimit(toolTasks, CONCURRENCY_LIMIT);
     messages.push(...results);
+    if (repeated) {
+      stop = "repeat";
+      break;
+    }
   }
+
+  logger.log(`Agent /stop: ${stop}, asking for a summary`);
 
   // Safety: if we hit the max rounds, ask the LLM to summarize
   const fallback = await withRetry(() => withDailyFallback(undefined, (model) => groq.chat.completions.create({
