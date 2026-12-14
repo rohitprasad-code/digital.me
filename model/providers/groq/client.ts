@@ -24,7 +24,7 @@ async function pickModel(requested?: string): Promise<string> {
   return groqModelSelector.resolve(requested);
 }
 
-async function withDailyFallback<T>(
+export async function withDailyFallback<T>(
   requested: string | undefined,
   call: (model: string) => Promise<T>,
 ): Promise<T> {
