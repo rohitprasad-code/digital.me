@@ -69,3 +69,6 @@ eval/results/.embed_cache/
 
 # parser comparison dumps (contain the resume)
 debug/
+
+# Local eval run outputs
+eval/results/
