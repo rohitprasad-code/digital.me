@@ -7,6 +7,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { VectorStore } from "../memory/vector_store";
+import { rewriteStandalone, type Turn } from "../memory/retrieval/rewrite";
 import { matchesGold, type GoldChunk } from "./gold";
 import { mean, precisionAt, recallAt, reciprocalRank } from "./metrics";
 
@@ -15,6 +16,7 @@ interface Question {
   question: string;
   category: string;
   gold_chunks?: GoldChunk[];
+  history?: Turn[];
 }
 
 interface Row {
@@ -33,9 +35,27 @@ interface Row {
 const K = 10;
 const i = process.argv.indexOf("--name");
 const name = i === -1 ? "baseline" : process.argv[i + 1];
+const argOf = (n: string) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : undefined);
+// --set followups scores eval/followups.jsonl (questions with chat history).
+// --query raw|rewrite|concat: search with the last message alone, with the
+// standalone rewrite, or with the earlier user turns prepended.
+const setFile = `eval/${argOf("--set") ?? "questions"}.jsonl`;
+const queryMode = argOf("--query") ?? "raw";
+let rewriteMs = 0;
+
+async function searchQuery(q: Question): Promise<string> {
+  if (!q.history?.length || queryMode === "raw") return q.question;
+  const turns: Turn[] = [...q.history, { role: "user", content: q.question }];
+  if (queryMode === "concat") return turns.filter((t) => t.role === "user").map((t) => t.content).join(" ");
+  const t = Date.now();
+  const out = await rewriteStandalone(turns);
+  rewriteMs += Date.now() - t;
+  console.log(`  ${q.id} rewrite: ${out}`);
+  return out;
+}
 
 async function main() {
-  const questions: Question[] = readFileSync("eval/questions.jsonl", "utf8")
+  const questions: Question[] = readFileSync(setFile, "utf8")
     .split("\n")
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l));
@@ -45,7 +65,7 @@ async function main() {
   const rows: Row[] = [];
   for (const q of scored) {
     const gold = q.gold_chunks!;
-    const results = await store.search(q.question, K);
+    const results = await store.search(await searchQuery(q), K);
     const hits = results.map(({ doc }) => gold.flatMap((g, gi) => (matchesGold(doc, g) ? [gi] : [])));
     const firstHit = hits.findIndex((h) => h.length > 0);
     rows.push({
@@ -94,6 +114,7 @@ async function main() {
       2,
     ) + "\n",
   );
+  if (rewriteMs) console.log(`Rewrite latency: ${Math.round(rewriteMs / scored.length)} ms per question`);
   console.log(`Saved ${file}`);
 }
 

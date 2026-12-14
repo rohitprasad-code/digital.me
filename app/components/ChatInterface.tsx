@@ -11,16 +11,31 @@ import {
   Card,
   Avatar,
   Select,
+  Badge,
 } from "@radix-ui/themes";
 import { PaperPlaneIcon, StopIcon } from "@radix-ui/react-icons";
 import { Mode } from "./ContextSelector";
+import { stripCitations } from "@/model/middleware/citations";
 
 type Message = {
   role: "user" | "assistant" | "system";
   content: string;
   /** Shown in the UI but never sent to the model (greeting, errors, "Stopped"). */
   uiOnly?: boolean;
+  /** Chunks the answer cited, shown as chips under it. */
+  sources?: Source[];
 };
+
+type Source = { id: string; source: string; section: string };
+
+function parseSources(header: string | null): Source[] {
+  if (!header) return [];
+  try {
+    return JSON.parse(decodeURIComponent(header)) as Source[];
+  } catch {
+    return [];
+  }
+}
 
 // Marks an answer cut short by Stop; stripped before history goes to the model.
 const STOPPED_SUFFIX = " …(stopped)";
@@ -121,10 +136,10 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     let placeholderAdded = false;
 
     // Replaces the last message without mutating the previous state object.
-    const setLastAssistant = (content: string, uiOnly = false) =>
+    const setLastAssistant = (content: string, uiOnly = false, sources?: Source[]) =>
       setMessages((prev) => [
         ...prev.slice(0, -1),
-        { role: "assistant", content, uiOnly },
+        { role: "assistant", content, uiOnly, sources },
       ]);
 
     try {
@@ -191,7 +206,9 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
         setLastAssistant(assistantMessage);
       }
       assistantMessage += decoder.decode(); // flush any buffered bytes
-      setLastAssistant(assistantMessage);
+      // The [c1] markers become chips; stripping them also keeps old chunk
+      // ids out of the history sent with the next question.
+      setLastAssistant(stripCitations(assistantMessage), false, parseSources(response.headers.get("x-sources")));
 
       const total = performance.now() - startedAt;
       console.info(
@@ -293,6 +310,15 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                   >
                     {msg.content}
                   </Text>
+                  {msg.sources && msg.sources.length > 0 && (
+                    <Flex gap="1" wrap="wrap" mt="2">
+                      {msg.sources.map((src) => (
+                        <Badge key={src.id} color="gray" variant="surface" radius="full" title={src.section}>
+                          {src.source}: {src.section.length > 32 ? `${src.section.slice(0, 32)}…` : src.section}
+                        </Badge>
+                      ))}
+                    </Flex>
+                  )}
                 </Box>
               </Flex>
             ))}

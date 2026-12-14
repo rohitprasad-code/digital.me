@@ -12,6 +12,8 @@ import {
 } from "@/model/prompts/chat_prompt";
 import { REASONING_NOTE, needsReasoning, stripThinking } from "@/model/prompts/reasoning";
 import { VectorStore } from "@/memory/vector_store";
+import { checkCitations } from "@/model/middleware/citations";
+import { rewriteStandalone } from "@/memory/retrieval/rewrite";
 import { MemoryRouter, getCategoryForMemoryType } from "@/memory/router";
 import { runAgentLoop } from "@/model/agents/groq_agent";
 import { runAgentLoop as runJsonAgentLoop } from "@/model/agents/json_agent";
@@ -106,15 +108,22 @@ export async function POST(req: NextRequest) {
     let contextString = "";
     // Retrieved chunks, kept with their ids so answers can cite them later.
     const chunks: PromptChunk[] = [];
+    // Chunk id -> where it came from, for the source chips in the UI.
+    const sources = new Map<string, { source: string; section: string }>();
     let detectedMode: ContextMode = mode || "default";
 
     if (messages.length > 0) {
       const lastMessage = messages[messages.length - 1];
       if (lastMessage.role === "user") {
         logger.log(`Chat /input: "${lastMessage.content}"`);
+        // A follow-up ("and before that?") is rewritten into a standalone
+        // question for routing and search; the model still answers the
+        // user's own words.
+        const searchQuery = await rewriteStandalone(messages, req.signal);
+        if (searchQuery !== lastMessage.content) logger.log(`Chat /rewrite: "${searchQuery}"`);
         // Auto-detect intent if no explicit mode was provided
         if (!mode) {
-          detectedMode = await router.detectIntent(lastMessage.content);
+          detectedMode = await router.detectIntent(searchQuery);
         }
 
         // Dynamically detect relevant MCP servers based on query keywords to prevent starting unused processes
@@ -125,7 +134,7 @@ export async function POST(req: NextRequest) {
             const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
             const mcpServers = config.mcpServers || {};
             relevantServers = Object.keys(mcpServers).filter(serverName => 
-              router.isToolRelevant(serverName, lastMessage.content)
+              router.isToolRelevant(serverName, searchQuery)
             );
           }
         } catch (e) {
@@ -147,13 +156,13 @@ export async function POST(req: NextRequest) {
             isDbInitialized = true;
           }
           // Concentric Ring 1: Category-filtered search based on routed memory type
-          const memoryType = await router.route(lastMessage.content);
+          const memoryType = await router.route(searchQuery);
           const targetCategory = getCategoryForMemoryType(memoryType);
 
           let dbSearchPromise = Promise.resolve<{ doc: { id?: string; content: string; metadata?: Record<string, unknown> }; score: number }[]>([]);
           let mcpSearchPromise = Promise.resolve("");
 
-          const queryLower = lastMessage.content.toLowerCase();
+          const queryLower = searchQuery.toLowerCase();
 
           // Skip database vector search for small talk or pure realtime presence requests to make it faster
           const isConversational = targetCategory === "conversational";
@@ -166,12 +175,12 @@ export async function POST(req: NextRequest) {
 
           // A dated activity question ("on 15 August 2026", "in January 2026")
           // searches only that window; the embedding alone can't match dates.
-          const range = targetCategory === "dynamic" ? router.dateRange(lastMessage.content) : null;
+          const range = targetCategory === "dynamic" ? router.dateRange(searchQuery) : null;
           if (range) logger.log(`Router /date: ${range.label}`);
 
           if (!isConversational && !isPurePresence) {
             dbSearchPromise = vectorStore
-              .search(lastMessage.content, 10, {
+              .search(searchQuery, 10, {
                 category: targetCategory,
                 ...(range && { occurredAfter: range.after, occurredBefore: range.before }),
               })
@@ -179,7 +188,7 @@ export async function POST(req: NextRequest) {
                 // Nothing on that day: fall back to the undated search, so the
                 // model can still say what's nearby instead of seeing nothing.
                 r.length === 0 && range
-                  ? vectorStore.search(lastMessage.content, 10, { category: targetCategory })
+                  ? vectorStore.search(searchQuery, 10, { category: targetCategory })
                   : r,
               );
           }
@@ -200,7 +209,7 @@ export async function POST(req: NextRequest) {
               (t) => t.name === "presence-monitor_get_presence_status",
             );
 
-            if (stravaTool && router.isToolRelevant(stravaTool.name, lastMessage.content)) {
+            if (stravaTool && router.isToolRelevant(stravaTool.name, searchQuery)) {
               dynamicMcpTasks.push(
                 stravaTool
                   .execute({ limit: 5 })
@@ -211,7 +220,7 @@ export async function POST(req: NextRequest) {
                   .catch(() => ""),
               );
             }
-            if (githubTool && router.isToolRelevant(githubTool.name, lastMessage.content)) {
+            if (githubTool && router.isToolRelevant(githubTool.name, searchQuery)) {
               dynamicMcpTasks.push(
                 githubTool
                   .execute({})
@@ -222,7 +231,7 @@ export async function POST(req: NextRequest) {
                   .catch(() => ""),
               );
             }
-            if (presenceTool && router.isToolRelevant(presenceTool.name, lastMessage.content)) {
+            if (presenceTool && router.isToolRelevant(presenceTool.name, searchQuery)) {
               dynamicMcpTasks.push(
                 presenceTool
                   .execute({})
@@ -251,7 +260,7 @@ export async function POST(req: NextRequest) {
 
           // Concentric Ring 2: Fallback to global/static search if Ring 1 returns no matches
           if (results.length === 0 && targetCategory !== "static") {
-            results = await vectorStore.search(lastMessage.content, 10, {
+            results = await vectorStore.search(searchQuery, 10, {
               category: "static",
             });
           }
@@ -263,10 +272,17 @@ export async function POST(req: NextRequest) {
             for (const r of results) {
               const t = countTokens(r.doc.content);
               if (used + t > MAX_CONTEXT_TOKENS) break;
+              // Short ids ("c1") are cheap to cite and easy to check; the
+              // database id would cost tokens and invite copying mistakes.
+              const meta = r.doc.metadata ?? {};
               kept.push({
-                id: String(r.doc.id ?? `chunk-${kept.length + 1}`),
-                source: String(r.doc.metadata?.source ?? "unknown"),
+                id: `c${kept.length + 1}`,
+                source: String(meta.source ?? "unknown"),
                 content: r.doc.content,
+              });
+              sources.set(`c${kept.length}`, {
+                source: String(meta.source ?? "unknown"),
+                section: String(meta.title ?? meta.itemKey ?? r.doc.content.split("\n")[0]).slice(0, 80),
               });
               used += t;
             }
@@ -278,6 +294,7 @@ export async function POST(req: NextRequest) {
             chunks.push(...kept);
             if (mcpContent) {
               chunks.push({ id: "live", source: "live-tools", content: mcpContent });
+              sources.set("live", { source: "live-tools", section: "Live data from connected apps" });
             }
             contextString = formatContext(chunks);
             logger.log(
@@ -576,6 +593,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Drop citations to chunks that were never in the context, and log
+    // factual sentences that cite nothing.
+    const citations = checkCitations(finalResponseText, sources.keys());
+    finalResponseText = citations.text;
+    if (citations.invalid.length) logger.log(`Chat /citations: removed invented ${citations.invalid.join(", ")}`);
+    if (citations.uncited.length) logger.log(`Chat /citations: ${citations.uncited.length} sentence(s) without a citation`);
+    const citedSources = citations.cited.map((id) => ({ id, ...sources.get(id)! }));
+
     logger.log(
       `Chat /output: "${finalResponseText.substring(0, 100).replace(/\n/g, " ")}${finalResponseText.length > 100 ? "..." : ""}"`,
     );
@@ -598,6 +623,9 @@ export async function POST(req: NextRequest) {
         "Content-Type": "text/plain; charset=utf-8",
         "Transfer-Encoding": "chunked",
         "X-Model": modelUsed,
+        // Headers must be ASCII, so the JSON is URI-encoded.
+        "X-Sources": encodeURIComponent(JSON.stringify(citedSources)),
+        "X-Citations": JSON.stringify({ validRate: citations.validRate, invalid: citations.invalid.length, uncited: citations.uncited.length }),
       },
     });
 

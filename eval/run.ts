@@ -11,6 +11,7 @@
  * eval/baseline.json; a drop of more than 5 points fails the run (exit 1).
  * A Markdown report goes to stdout and to $GITHUB_STEP_SUMMARY when set.
  */
+import { stripCitations } from "../model/middleware/citations";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { matchesGold, type GoldChunk } from "./gold";
 import { mean, recallAt } from "./metrics";
@@ -115,7 +116,9 @@ async function ask(POST: (req: Request) => Promise<Response>, question: string) 
     body: JSON.stringify({ messages: [{ role: "user", content: question }] }),
   });
   const res = await POST(req);
-  return { answer: await res.text(), model: res.headers.get("x-model"), status: res.status };
+  const sources = JSON.parse(decodeURIComponent(res.headers.get("x-sources") ?? "%5B%5D")) as { source: string }[];
+  const citations = JSON.parse(res.headers.get("x-citations") ?? "null") as { validRate: number; uncited: number } | null;
+  return { answer: await res.text(), model: res.headers.get("x-model"), status: res.status, sources, citations };
 }
 
 async function main() {
@@ -143,6 +146,11 @@ async function main() {
   const correct: number[] = [];
   const failures: string[] = [];
   const infraFailures: string[] = [];
+  // Citation accuracy (reported, not gated): how many cited ids were real
+  // context chunks, and how many cited chunks came from a gold source.
+  const citeValid: number[] = [];
+  const citeGold: number[] = [];
+  let uncited = 0;
   for (const q of questions) {
     const results = await store.search(q.question, 10);
     if (q.gold_chunks?.length) {
@@ -163,9 +171,17 @@ async function main() {
       // A judge grading its own model's answer inflates the score.
       throw new Error(`${q.id} was answered by ${a.model}, the judge's provider; set LLM_FALLBACK=off`);
     }
+    if (a.citations) {
+      citeValid.push(a.citations.validRate);
+      uncited += a.citations.uncited;
+    }
+    if (q.gold_chunks?.length && a.sources.length) {
+      const goldSources = new Set(q.gold_chunks.map((g) => g.source));
+      citeGold.push(a.sources.filter((s) => goldSources.has(s.source)).length / a.sources.length);
+    }
     const evidence = `<profile>${profile}</profile>\n` + results.map((c) => `<chunk>${c.doc.content}</chunk>`).join("\n");
     const v = await withBackoff(() =>
-      judge(judgeProvider, { question: q.question, goldAnswer: q.gold_answer, answer: a.answer, evidence }),
+      judge(judgeProvider, { question: q.question, goldAnswer: q.gold_answer, answer: stripCitations(a.answer), evidence }),
     ).catch((e) => ({ ok: false as const, error: String(e).slice(0, 200) }));
     // A judge failure counts as wrong: a gate that skips what it can't grade could pass on nothing.
     const ok = v.ok && v.data.correct;
@@ -182,6 +198,9 @@ async function main() {
     writeFileSync("eval-report.md", md);
     return 2;
   }
+  console.log(
+    `Citations: valid ${citeValid.length ? mean(citeValid).toFixed(2) : "n/a"}, from a gold source ${citeGold.length ? mean(citeGold).toFixed(2) : "n/a"} (${citeGold.length} answers cited), ${uncited} uncited factual sentences`,
+  );
   const now: Scores = { n: correct.length, recall10: mean(recalls), correct: mean(correct) };
   const BASE = "eval/baseline.json";
   const baselines = existsSync(BASE) ? JSON.parse(readFileSync(BASE, "utf8")) : {};
