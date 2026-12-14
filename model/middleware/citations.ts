@@ -1,0 +1,57 @@
+/**
+ * Inline citations. The prompt asks the model to put the chunk id after each
+ * claim ("... since Nov 2024 [c2]."). After generation the ids are checked
+ * against the chunks that were actually in the context: invented ids are
+ * removed, and sentences with no citation are reported so they can be logged.
+ */
+export const CITATION = /\[(c\d+|live)\]/g;
+
+export interface CitationCheck {
+  /** The answer with invented citations removed. */
+  text: string;
+  /** Valid ids, in order of first use. */
+  cited: string[];
+  /** Ids the model cited that were not in the context. */
+  invalid: string[];
+  /** Sentences that state something but cite nothing. */
+  uncited: string[];
+  /** Valid citations / all citations; 1 when there are none. */
+  validRate: number;
+}
+
+/** Sentences short enough to be greetings or refusals don't need a source. */
+const NEEDS_SOURCE = /\d|[A-Z][a-z]+ [A-Z]|\b(I|my)\b/;
+
+export function splitSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?])(?:\s*\[(?:c\d+|live)\])*\s+(?=[A-Z"(])|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function checkCitations(answer: string, contextIds: Iterable<string>): CitationCheck {
+  const known = new Set(contextIds);
+  const cited: string[] = [];
+  const invalid: string[] = [];
+  let total = 0;
+  const text = answer
+    .replace(/\s?\[(c\d+|live)\]/g, (m, id: string) => {
+      total++;
+      if (known.has(id)) {
+        if (!cited.includes(id)) cited.push(id);
+        return m;
+      }
+      invalid.push(id);
+      return "";
+    })
+    .trim();
+  const uncited = splitSentences(answer)
+    .filter((s) => !/\[(c\d+|live)\]/.test(s) && !/\[(c\d+|live)\]/.test(answer.slice(answer.indexOf(s) + s.length, answer.indexOf(s) + s.length + 12)))
+    .filter((s) => s.length > 25 && NEEDS_SOURCE.test(s));
+  return { text, cited, invalid, uncited, validRate: total === 0 ? 1 : (total - invalid.length) / total };
+}
+
+/** Removes the markers for display; the sources are shown as chips instead. */
+export function stripCitations(text: string): string {
+  return text.replace(/\s?\[(c\d+|live)\]/g, "");
+}
