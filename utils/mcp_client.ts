@@ -18,6 +18,8 @@ export interface ServerConfig {
   env?: Record<string, string>;
   allowedTools?: string[];
   ingest?: IngestTask[];
+  /** Per-tool description, schema and output overrides (see model/registry/tool_overrides.ts). */
+  toolOverrides?: Record<string, import("../model/registry/tool_overrides").ToolOverride>;
 }
 
 export interface McpConfig {

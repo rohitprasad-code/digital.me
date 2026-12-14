@@ -1,0 +1,14 @@
+[
+  { "q": "What was your last run?", "tool": "strava_get_recent_activities" },
+  { "q": "How many kilometres have you run this year in total?", "tool": ["strava_get_athlete_stats", "strava_get_athlete_profile"] },
+  { "q": "Which of your GitHub repos are about RAG?", "tool": "github_search_repositories" },
+  { "q": "What did you commit to digital.me recently?", "tool": "github_list_commits" },
+  { "q": "What does the README of your digital.me repo say?", "tool": "github_get_file_contents" },
+  { "q": "Are you in a meeting right now?", "tool": "presence_monitor_get_active_call_status" },
+  { "q": "What app are you using right now?", "tool": "presence_monitor_get_presence_status" },
+  { "q": "Is your desk lamp on?", "tool": ["smart_home_get_device_status", "smart_home_list_devices"] },
+  { "q": "What's the latest pgvector release?", "tool": "web_search_search_web" },
+  { "q": "Where did you study?", "tool": "none" },
+  { "q": "Tell me about your job at TCS.", "tool": "none" },
+  { "q": "Are you away from your computer?", "tool": ["presence_monitor_get_system_idle_time", "presence_monitor_get_presence_status"] }
+]

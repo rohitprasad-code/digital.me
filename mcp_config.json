@@ -2,7 +2,10 @@
   "mcpServers": {
     "strava": {
       "command": "npx",
-      "args": ["-y", "@r-huijts/strava-mcp-server"],
+      "args": [
+        "-y",
+        "@r-huijts/strava-mcp-server"
+      ],
       "env": {
         "STRAVA_CLIENT_ID": "199188"
       },
@@ -21,11 +24,34 @@
           "title": "Recent Activities",
           "itemTemplate": "I completed a Strava {type} named \"{name}\" covering {distance:km} in {moving_time:min} with an average heart rate of {average_heartrate} bpm on {start_date:date}."
         }
-      ]
+      ],
+      "toolOverrides": {
+        "get-athlete-profile": {
+          "description": "Get Rohit's Strava profile: name, location and athlete ID. Use only when you need the athlete ID for get-athlete-stats or the profile itself. Not for activities or totals."
+        },
+        "get-recent-activities": {
+          "description": "List Rohit's latest Strava activities (runs, rides, walks, workouts), newest first: type, name, distance and date. Use for 'what did you do recently', 'last run', 'this week'. Not for all-time totals (use get-athlete-stats) or older dated questions, which the memory search already covers. Example: {\"perPage\": 5}.",
+          "properties": {
+            "perPage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5,
+              "description": "How many activities to return (1-20)."
+            }
+          }
+        },
+        "get-athlete-stats": {
+          "description": "Get Rohit's Strava totals: recent (4 weeks), year-to-date and all-time distance, count and time for runs, rides and swims. Use for 'how far have you run this year' or 'how many rides in total'. Needs athleteId from get-athlete-profile. Not for single activities."
+        }
+      }
     },
     "github": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-github"
+      ],
       "env": {},
       "allowedTools": [
         "search_repositories",
@@ -42,13 +68,78 @@
           "title": "GitHub Repositories",
           "itemTemplate": "I have a GitHub repository named \"{name}\" described as \"{description}\", primarily written in {language}. It has {stargazers_count} stars (last updated on {updated_at:date}). URL: {html_url}"
         }
-      ]
+      ],
+      "toolOverrides": {
+        "search_repositories": {
+          "description": "Search GitHub repositories. For Rohit's own repos use the query 'user:rohitprasad-code' plus keywords, e.g. {\"query\": \"user:rohitprasad-code rag\"}. Returns name, description, language, stars and last update. Use for questions about his repos or projects on GitHub. Not for file contents or commit history.",
+          "properties": {
+            "perPage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 10,
+              "description": "Results per page (1-20)."
+            }
+          },
+          "outputFields": [
+            "full_name",
+            "description",
+            "language",
+            "stargazers_count",
+            "updated_at",
+            "html_url"
+          ]
+        },
+        "get_file_contents": {
+          "description": "Read one file (or list a directory) in a GitHub repository. Use when asked what a specific repo contains or how something is implemented, e.g. {\"owner\": \"rohitprasad-code\", \"repo\": \"digital.me\", \"path\": \"README.md\"}. Not for searching repos (use search_repositories)."
+        },
+        "list_commits": {
+          "description": "List recent commits of a repository branch: message, author and date. Use for 'what did you work on recently in <repo>' or 'when did you last commit to <repo>'. Example: {\"owner\": \"rohitprasad-code\", \"repo\": \"digital.me\", \"perPage\": 5}.",
+          "properties": {
+            "perPage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 5,
+              "description": "Commits to return (1-20)."
+            }
+          },
+          "outputFields": [
+            "sha",
+            "commit.message",
+            "commit.author.date"
+          ]
+        }
+      }
     },
     "web-search": {
       "command": "npx",
-      "args": ["-y", "@rp-x/web-mcp-server"],
+      "args": [
+        "-y",
+        "@rp-x/web-mcp-server"
+      ],
       "env": {},
-      "allowedTools": ["search_web", "fetch_page_markdown"]
+      "allowedTools": [
+        "search_web",
+        "fetch_page_markdown"
+      ],
+      "toolOverrides": {
+        "search_web": {
+          "description": "Search the public web and return the top result titles and links. Use only for public, current information that is not about Rohit (news, docs, general facts). Never for questions about Rohit's own life, work, runs or code: those are in memory and the other tools.",
+          "properties": {
+            "maxResults": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10,
+              "default": 5,
+              "description": "Number of results (1-10)."
+            }
+          }
+        },
+        "fetch_page_markdown": {
+          "description": "Fetch one web page as Markdown. Use after search_web when a result's page must be read, e.g. {\"url\": \"https://example.com/post\"}. Not for searching."
+        }
+      }
     },
     "presence-monitor": {
       "command": "node",
@@ -60,7 +151,18 @@
         "get_presence_status",
         "get_system_idle_time",
         "get_active_call_status"
-      ]
+      ],
+      "toolOverrides": {
+        "get_presence_status": {
+          "description": "Rohit's computer right now: active app, screen locked or not, CPU and memory load. Use for 'what are you doing right now' or 'are you at your desk'. Not for past activity."
+        },
+        "get_system_idle_time": {
+          "description": "Seconds since Rohit last touched the keyboard or mouse. Use for 'are you there' or 'are you away'. Not for what app is open (use get_presence_status)."
+        },
+        "get_active_call_status": {
+          "description": "Whether Rohit's camera or microphone is in use, meaning he is probably in a call or meeting. Use for 'are you in a meeting' or 'can you talk now'."
+        }
+      }
     },
     "smart-home": {
       "command": "uv",
@@ -75,7 +177,18 @@
         "list_devices",
         "get_device_status",
         "scan_local_network"
-      ]
+      ],
+      "toolOverrides": {
+        "list_devices": {
+          "description": "List Rohit's smart-home (Tuya) devices: names, IDs and types. Use for 'what smart devices do you have' or to find a device ID for get_device_status."
+        },
+        "get_device_status": {
+          "description": "Current state of one smart-home device (on/off, power, settings) by name or ID, e.g. {\"device_id\": \"desk lamp\"}. Use for 'is the light on'."
+        },
+        "scan_local_network": {
+          "description": "Scan the local network for Tuya devices. Slow; only for setting up devices. Never needed to answer a question about Rohit."
+        }
+      }
     }
   }
 }
