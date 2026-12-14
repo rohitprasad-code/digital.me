@@ -31,28 +31,10 @@ import {
   callKey,
   Budget,
   errorResult,
+  runSettled,
+  toolConcurrency,
   type StopReason,
 } from "./loop_guards";
-
-const CONCURRENCY_LIMIT = 5; // run up to 5 tools concurrently
-
-async function runWithLimit<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
-  const results: T[] = new Array(tasks.length);
-  const executing = new Set<Promise<void>>();
-
-  for (let i = 0; i < tasks.length; i++) {
-    const p = (async () => {
-      results[i] = await tasks[i]();
-    })();
-    executing.add(p);
-    p.then(() => executing.delete(p));
-    if (executing.size >= limit) {
-      await Promise.race(executing);
-    }
-  }
-  await Promise.all(executing);
-  return results;
-}
 
 /**
  * Runs the agent loop with tool calling support.
@@ -178,8 +160,22 @@ export async function runAgentLoop(
       };
     });
 
-    const results = await runWithLimit(toolTasks, CONCURRENCY_LIMIT);
-    messages.push(...results);
+    // Independent calls from one turn run at the same time. Each settles on
+    // its own, so one failure still leaves a result for every tool_call_id.
+    const started = Date.now();
+    const settled = await runSettled(toolTasks, toolConcurrency());
+    logger.log(`Agent /tools: ${toolTasks.length} calls in ${Date.now() - started}ms`);
+    settled.forEach((r, i) => {
+      messages.push(
+        r.status === "fulfilled"
+          ? r.value
+          : {
+              role: "tool" as const,
+              tool_call_id: assistantMessage.tool_calls![i].id,
+              content: JSON.stringify(errorResult(r.reason)),
+            },
+      );
+    });
     if (repeated) {
       stop = "repeat";
       break;
