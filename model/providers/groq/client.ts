@@ -8,14 +8,56 @@ import { DEFAULT_TEMPERATURE } from "../provider";
 import type { EmbeddingProvider } from "../embeddings";
 import { getGroqClient, groqModelSelector, reasoningEffortFor } from "./model_selector";
 
+// Groq's free tier limits tokens per day separately for each model. When the
+// chosen model's daily limit is used up, GROQ_DAILY_FALLBACK_MODEL takes over
+// for the rest of the process instead of every later call failing.
+let dailyLimitHit = false;
+
+export function isDailyLimitError(err: unknown): boolean {
+  const e = err as { status?: number; message?: string };
+  return e?.status === 429 && /tokens per day|\bTPD\b/i.test(e.message ?? "");
+}
+
+async function pickModel(requested?: string): Promise<string> {
+  const fallback = process.env.GROQ_DAILY_FALLBACK_MODEL;
+  if (dailyLimitHit && fallback && !requested) return fallback;
+  return groqModelSelector.resolve(requested);
+}
+
+async function withDailyFallback<T>(
+  requested: string | undefined,
+  call: (model: string) => Promise<T>,
+): Promise<T> {
+  const model = await pickModel(requested);
+  try {
+    return await call(model);
+  } catch (err) {
+    const fallback = process.env.GROQ_DAILY_FALLBACK_MODEL;
+    if (!fallback || requested || model === fallback || !isDailyLimitError(err)) throw err;
+    if (!dailyLimitHit) console.warn(`Groq daily token limit reached on ${model}; switching to ${fallback}`);
+    dailyLimitHit = true;
+    return call(fallback);
+  }
+}
+
+export function resetGroqDailyLimit(): void {
+  dailyLimitHit = false;
+}
+
 export class GroqProvider implements LLMProvider {
   async chat(
     messages: ChatMessage[],
     options?: ChatOptions,
   ): Promise<ChatResponse> {
+    return withDailyFallback(options?.model, (modelName) => this.chatOn(modelName, messages, options));
+  }
+
+  private async chatOn(
+    modelName: string,
+    messages: ChatMessage[],
+    options?: ChatOptions,
+  ): Promise<ChatResponse> {
     const groq = getGroqClient();
-    const modelName =
-      await groqModelSelector.resolve(options?.model);
 
     const response = await groq.chat.completions.create({
       messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
@@ -39,16 +81,17 @@ export class GroqProvider implements LLMProvider {
     options?: ChatOptions,
   ): AsyncIterable<string> {
     const groq = getGroqClient();
-    const modelName =
-      await groqModelSelector.resolve(options?.model);
-
-    const stream = await groq.chat.completions.create({
-      messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
-      model: modelName,
-      stream: true,
-      temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
-      ...reasoningEffortFor(modelName),
-    });
+    // The 429 arrives when the stream is created, before any text is
+    // yielded, so switching models here never repeats output.
+    const stream = await withDailyFallback(options?.model, (modelName) =>
+      groq.chat.completions.create({
+        messages: messages as { role: "system" | "user" | "assistant"; content: string }[],
+        model: modelName,
+        stream: true,
+        temperature: options?.temperature ?? DEFAULT_TEMPERATURE,
+        ...reasoningEffortFor(modelName),
+      }),
+    );
 
     for await (const chunk of stream) {
       const text = chunk.choices[0]?.delta?.content;

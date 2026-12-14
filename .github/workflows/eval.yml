@@ -42,6 +42,9 @@ jobs:
       # No fallback: an answer from Gemini would be judged by Gemini.
       LLM_FALLBACK: "off"
       GROQ_CHAT_MODEL: openai/gpt-oss-120b
+      # Each Groq model has its own daily token limit. When gpt-oss-120b's
+      # runs out, the remaining questions are answered by this model.
+      GROQ_DAILY_FALLBACK_MODEL: llama-3.3-70b-versatile
       GEMINI_CHAT_MODEL: gemini-3.5-flash-lite
       # The grounding check runs on every answer. On Groq it doubled the
       # tokens per question, and the full set ran out of Groq's 200k tokens
