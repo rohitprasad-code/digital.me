@@ -25,6 +25,27 @@ function getDb() {
   return sql;
 }
 
+/**
+ * Hybrid search knobs, read per call so an eval can change them:
+ *  - RRF_K: the k in 1/(k + rank) (default 60).
+ *  - HYBRID_VECTOR_CANDIDATES / HYBRID_TEXT_CANDIDATES: how many results
+ *    each list contributes before fusion (default 4 x limit).
+ *  - SEARCH_MODE: "hybrid" (default), "vector" or "text" sets the other
+ *    list's candidates to 0, so the same query measures each side alone.
+ */
+export function hybridSettings(limit: number): { k: number; vectorCandidates: number; textCandidates: number } {
+  const num = (name: string, fallback: number) => {
+    const v = Number(process.env[name]);
+    return Number.isFinite(v) && v >= 0 && process.env[name] !== "" && process.env[name] !== undefined ? v : fallback;
+  };
+  const mode = process.env.SEARCH_MODE ?? "hybrid";
+  return {
+    k: num("RRF_K", 60),
+    vectorCandidates: mode === "text" ? 0 : num("HYBRID_VECTOR_CANDIDATES", limit * 4),
+    textCandidates: mode === "vector" ? 0 : num("HYBRID_TEXT_CANDIDATES", limit * 4),
+  };
+}
+
 export class PostgresVectorStore {
   constructor() {}
 
@@ -317,6 +338,7 @@ export class PostgresVectorStore {
       const { after: occurredAfter, before: occurredBefore } = occurredRange(filter);
       // db.json sends a jsonb object (see pureVectorSearch).
       const extraFiltersJson = db.json(extraFilters as postgres.JSONValue);
+      const { k, vectorCandidates, textCandidates } = hybridSettings(limit);
 
       // Hybrid search with Reciprocal Rank Fusion (RRF), in one round trip:
       //  1. vector_search: the limit*4 nearest chunks by cosine distance
@@ -331,8 +353,8 @@ export class PostgresVectorStore {
       //  smuggle in a chunk the other was told to exclude.
       //  3. Final SELECT: each chunk scores 1/(60+rank) per list it appears in
       //     (0 when absent). Ranks, not raw scores, are fused, so cosine and
-      //     ts_rank never need to be on the same scale; k=60 damps the gap
-      //     between rank 1 and rank 2. A chunk in both lists beats one that
+      //     ts_rank never need to be on the same scale; k (default 60) damps
+      //     the gap between rank 1 and rank 2. A chunk in both lists beats one that
       //     tops only one.
       const rows = await db`
         WITH vector_search AS (
@@ -348,7 +370,7 @@ export class PostgresVectorStore {
             AND (${occurredAfter}::timestamptz IS NULL OR occurred_at >= ${occurredAfter}::timestamptz)
             AND (${occurredBefore}::timestamptz IS NULL OR occurred_at <= ${occurredBefore}::timestamptz)
           ORDER BY embedding <=> ${JSON.stringify(queryEmbedding)}::vector
-          LIMIT ${limit * 4}
+          LIMIT ${vectorCandidates}
         ),
         text_search AS (
           SELECT 
@@ -364,7 +386,7 @@ export class PostgresVectorStore {
             AND (${occurredBefore}::timestamptz IS NULL OR occurred_at <= ${occurredBefore}::timestamptz)
             AND to_tsvector('english', content) @@ websearch_to_tsquery('english', ${cleanQuery})
           ORDER BY ts_rank_cd(to_tsvector('english', content), websearch_to_tsquery('english', ${cleanQuery})) DESC
-          LIMIT ${limit * 4}
+          LIMIT ${textCandidates}
         )
         SELECT 
           dc.id, 
@@ -373,7 +395,7 @@ export class PostgresVectorStore {
           dc.metadata, 
           dc.last_updated_at,
           dc.occurred_at,
-          COALESCE(1.0 / (60.0 + vs.rank), 0.0) + COALESCE(1.0 / (60.0 + ts.rank), 0.0) AS score
+          COALESCE(1.0 / (${k}::float + vs.rank), 0.0) + COALESCE(1.0 / (${k}::float + ts.rank), 0.0) AS score
         FROM document_chunks dc
         LEFT JOIN vector_search vs ON dc.id = vs.id
         LEFT JOIN text_search ts ON dc.id = ts.id
