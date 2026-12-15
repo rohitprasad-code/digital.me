@@ -98,10 +98,11 @@ async function ingest(options?: {
     try {
       logger.log(`MCP /sync: ${serverName}`);
 
-      // Sync through resources if available
-      const resourcesRes = await client
-        .listResources()
-        .catch(() => ({ resources: [] }));
+      // Sync through resources if available, unless the server's ingest tasks
+      // already cover the same content (it would be stored twice).
+      const resourcesRes = mcpManager.getConfig(serverName)?.ingestResources === false
+        ? { resources: [] }
+        : await client.listResources().catch(() => ({ resources: [] }));
       if (resourcesRes.resources && resourcesRes.resources.length > 0) {
         for (const resource of resourcesRes.resources) {
           try {
@@ -262,7 +263,8 @@ async function ingest(options?: {
 
                   const source = `mcp:${serverName}:${task.source}`;
                   const mcpCategory =
-                    serverName === "strava" ? "dynamic" : "static";
+                    task.category ??
+                    (serverName === "strava" ? "dynamic" : "static");
 
                   // Lists become one document per item (one activity, one repo),
                   // each with a stable itemKey so re-syncs replace instead of pile up.
