@@ -10,6 +10,8 @@ export interface IngestTask {
   source: string;
   title?: string;
   itemTemplate?: string;
+  /** Memory category for the documents; defaults to dynamic for strava, else static. */
+  category?: "static" | "dynamic";
 }
 
 export interface ServerConfig {
@@ -18,6 +20,8 @@ export interface ServerConfig {
   env?: Record<string, string>;
   allowedTools?: string[];
   ingest?: IngestTask[];
+  /** false skips syncing the server's resources when its ingest tasks cover the same data. */
+  ingestResources?: boolean;
   /** Per-tool description, schema and output overrides (see model/registry/tool_overrides.ts). */
   toolOverrides?: Record<string, import("../model/registry/tool_overrides").ToolOverride>;
 }
@@ -131,6 +135,10 @@ export class McpClientManager {
 
   getClients() {
     return this.clients;
+  }
+
+  getConfig(serverName: string): ServerConfig | undefined {
+    return this.config?.mcpServers?.[serverName];
   }
 
   async close() {
