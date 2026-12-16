@@ -14,9 +14,17 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Automatically allow all local IPs for development testing across devices
   allowedDevOrigins: ['localhost:3000', ...localIps],
-  // Older installs kept uploads in public/documents. Ingest still reads them, but they are not served by URL.
+  // public/documents (older uploads) and public/codes (the profile, with contact
+  // details, and router config) are read on the server only, never served by URL.
   async rewrites() {
-    return { beforeFiles: [{ source: "/documents/:path*", destination: "/_not-found" }], afterFiles: [], fallback: [] };
+    return {
+      beforeFiles: [
+        { source: "/documents/:path*", destination: "/_not-found" },
+        { source: "/codes/:path*", destination: "/_not-found" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 };
 
