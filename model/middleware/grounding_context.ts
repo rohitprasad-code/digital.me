@@ -1,4 +1,4 @@
-import me from "@/public/codes/me.json";
+import { getProfile } from "@/utils/workspace";
 
 /**
  * Constructs the verification context for the factual grounding checker by
@@ -9,9 +9,9 @@ import me from "@/public/codes/me.json";
  * @returns The structured context string for verifyGrounding.
  */
 export function buildGroundingContext(contextString: string, toolOutputs: string[]): string {
-  const meRecord = me as Record<string, unknown>;
+  const meRecord = getProfile() as Record<string, unknown>;
   const systemMeta = meRecord.system && typeof meRecord.system === "object"
-    ? `[System Metadata]: The user (Rohit) uses a ${(meRecord.system as Record<string, string>).device || "Mac"} running ${(meRecord.system as Record<string, string>).os || "macOS"}.\n\n`
+    ? `[System Metadata]: The owner uses a ${(meRecord.system as Record<string, string>).device || "Mac"} running ${(meRecord.system as Record<string, string>).os || "macOS"}.\n\n`
     : "";
 
   // The system prompt embeds the whole profile (me.json), so the model may state any

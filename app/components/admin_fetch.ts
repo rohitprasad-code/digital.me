@@ -1,15 +1,21 @@
 const ADMIN_TOKEN_KEY = "digitalme_admin_token";
 
-/** Admin routes need x-admin-token when ADMIN_TOKEN is set on the server. */
-export async function adminFetch(url: string, body?: unknown): Promise<Response> {
+/**
+ * Admin routes need x-admin-token when ADMIN_TOKEN is set on the server.
+ * On a 403 it asks for the token once and retries.
+ */
+export async function adminRequest(
+  url: string,
+  init: { method?: string; json?: unknown; form?: FormData } = {},
+): Promise<Response> {
   const send = () =>
     fetch(url, {
-      method: "POST",
+      method: init.method ?? (init.json !== undefined || init.form ? "POST" : "GET"),
       headers: {
-        "Content-Type": "application/json",
+        ...(init.json !== undefined ? { "Content-Type": "application/json" } : {}),
         "x-admin-token": localStorage.getItem(ADMIN_TOKEN_KEY) || "",
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: init.form ?? (init.json !== undefined ? JSON.stringify(init.json) : undefined),
     });
   let res = await send();
   if (res.status === 403) {
@@ -20,4 +26,9 @@ export async function adminFetch(url: string, body?: unknown): Promise<Response>
     }
   }
   return res;
+}
+
+/** POST with a JSON body (kept for the older review panels). */
+export function adminFetch(url: string, body?: unknown): Promise<Response> {
+  return adminRequest(url, { method: "POST", json: body ?? {} });
 }

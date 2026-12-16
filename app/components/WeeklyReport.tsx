@@ -92,7 +92,7 @@ export function WeeklyReport() {
               <Box>
                 <Dialog.Title>Weekly Report summary</Dialog.Title>
                 <Dialog.Description size="2">
-                  Here is what Rohit was up to recently.
+                  Here is what happened recently.
                 </Dialog.Description>
               </Box>
 

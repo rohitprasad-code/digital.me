@@ -2,6 +2,7 @@ import { aggregateFacts } from "./data_processing/aggregate_facts";
 import path from "path";
 import fs from "fs";
 import { log, logger } from "../utils/logger";
+import { enabledMcpServers, knowledgeDir } from "../utils/workspace";
 import { VectorStore } from "./vector_store/index";
 import {
   initializeMcpTools,
@@ -10,14 +11,10 @@ import {
 } from "../model/registry/tools";
 import {
   crawlDirectory,
-  determineFileRole,
 } from "./data_processing/directory_crawler";
 import { EmbeddingPipeline } from "../jobs/embedding_pipeline";
+import { ingestFile, CONFIG_FILES } from "./knowledge";
 
-import { JsonParser } from "./data_processing/parsers/json_parser";
-import { PdfParser } from "./data_processing/parsers/pdf_parser";
-import { TextParser } from "./data_processing/parsers/text_parser";
-import { HtmlParser } from "./data_processing/parsers/html_parser";
 import { transformMcpDataToNarrative } from "./data_processing/mcp_transformer";
 import { isErrorResult, splitIntoItems } from "./data_processing/mcp_items";
 
@@ -55,38 +52,15 @@ async function ingest(options?: {
 
   const pipeline = new EmbeddingPipeline(vectorStore);
 
-  const publicPath = path.resolve(process.cwd(), "public");
-  // App config read directly by the code, not knowledge to embed.
-  const CONFIG_FILES = new Set(["router_config.json"]);
-
-  try {
-    const files = await crawlDirectory(publicPath);
-    for (const filePath of files) {
-      if (CONFIG_FILES.has(path.basename(filePath))) continue;
-      const role = determineFileRole(filePath);
-      const ext = path.extname(filePath).toLowerCase();
-
-      if (role === "pdf") {
-        await PdfParser.parse(filePath, pipeline);
-      } else if (role === "structured" && ext === ".json") {
-        await JsonParser.parse(filePath, pipeline);
-      } else if (role === "html") {
-        await HtmlParser.parse(filePath, pipeline);
-      } else if (
-        role === "code" ||
-        role === "unstructured" ||
-        (role === "structured" && ext !== ".json")
-      ) {
-        await TextParser.parse(filePath, role, pipeline);
-      } else {
-        log.warn(`Skipping unknown or unsupported file format: \${filePath}`);
-      }
+  // Dropped files and fetched links live in the workspace; public/ is the
+  // older location and is still read so existing installs keep working.
+  for (const dir of [knowledgeDir(), path.resolve(process.cwd(), "public")]) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      for (const filePath of await crawlDirectory(dir)) await ingestFile(filePath, pipeline);
+    } catch (err) {
+      log.warn(`Could not read ${dir}`, err instanceof Error ? err.message : "Unknown error");
     }
-  } catch (err) {
-    log.warn(
-      "Could not read public directory. Might not exist or is empty.",
-      err instanceof Error ? err.message : "Unknown error",
-    );
   }
 
   if (!isInitialized) {
@@ -127,11 +101,9 @@ async function ingest(options?: {
       }
 
       // Dynamic Tool-Based Sync (fully generic)
-      const configPath = path.resolve(process.cwd(), "mcp_config.json");
-      if (fs.existsSync(configPath)) {
+      {
         try {
-          const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
-          const serverConfig = config.mcpServers?.[serverName];
+          const serverConfig = enabledMcpServers()[serverName] as { ingest?: unknown } | undefined;
           if (serverConfig && Array.isArray(serverConfig.ingest)) {
             for (const task of serverConfig.ingest) {
               try {
@@ -365,7 +337,7 @@ async function ingest(options?: {
           }
         } catch (configErr) {
           log.error(
-            `Failed to parse mcp_config.json for dynamic ingestion:`,
+            `Failed to run MCP ingest tasks:`,
             configErr instanceof Error ? configErr.message : String(configErr),
           );
         }
