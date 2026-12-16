@@ -24,6 +24,7 @@ import type {
 import { getGroqClient, reasoningEffortFor } from "../providers/groq/model_selector";
 import { withDailyFallback } from "../providers/groq/client";
 import { recordModelUsed } from "../providers/fallback";
+import { withSpan } from "../../utils/tracing";
 
 import {
   loopLimits,
@@ -75,19 +76,34 @@ export async function runAgentLoop(
       stop = "budget";
       break;
     }
-    const response = await withRetry(
-      () =>
-        // Moves to GROQ_DAILY_FALLBACK_MODEL once the daily token limit is hit.
-        withDailyFallback(undefined, (model) =>
-          groq.chat.completions.create({
-            model,
-            messages,
-            ...(tools.length > 0 && { tools, tool_choice: "auto" as const }),
-            temperature: DEFAULT_TEMPERATURE,
-            ...reasoningEffortFor(model),
-          }, { signal }),
-        ),
-      { signal, onRetry: logRetry("groq agent") },
+    const response = await withSpan(
+      "gen_ai.chat",
+      { "openinference.span.kind": "LLM", "gen_ai.system": "groq", "agent.round": round + 1, "agent.tools": tools.length },
+      async (span) => {
+        const res = await withRetry(
+          () =>
+            // Moves to GROQ_DAILY_FALLBACK_MODEL once the daily token limit is hit.
+            withDailyFallback(undefined, (model) =>
+              groq.chat.completions.create({
+                model,
+                messages,
+                ...(tools.length > 0 && { tools, tool_choice: "auto" as const }),
+                temperature: DEFAULT_TEMPERATURE,
+                ...reasoningEffortFor(model),
+              }, { signal }),
+            ),
+          { signal, onRetry: logRetry("groq agent") },
+        );
+        span.set({
+          "gen_ai.response.model": res.model,
+          "gen_ai.usage.input_tokens": res.usage?.prompt_tokens,
+          "gen_ai.usage.output_tokens": res.usage?.completion_tokens,
+          "llm.token_count.prompt": res.usage?.prompt_tokens,
+          "llm.token_count.completion": res.usage?.completion_tokens,
+          "agent.tool_calls": res.choices[0]?.message?.tool_calls?.map((t) => t.function.name).join(",") || "none",
+        });
+        return res;
+      },
     );
 
     const choice = response.choices[0];
@@ -138,7 +154,15 @@ export async function runAgentLoop(
             } else {
               // A tool gets its own limit, or whatever is left of the budget.
               const ms = Math.max(1, Math.min(limits.toolTimeoutMs, budget.remaining()));
-              result = await withTimeout(executor(fnArgs), ms);
+              result = await withSpan(
+                "tool.call",
+                { "openinference.span.kind": "TOOL", "tool.name": fnName, "input.value": JSON.stringify(fnArgs), "tool.timeout_ms": ms },
+                async (span) => {
+                  const out = await withTimeout(executor(fnArgs), ms);
+                  span.set({ "output.value": typeof out === "string" ? out : JSON.stringify(out) });
+                  return out;
+                },
+              );
             }
           } catch (error) {
             result = errorResult(error);

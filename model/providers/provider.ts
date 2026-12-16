@@ -1,4 +1,5 @@
 import { withRetry, logRetry } from "../../utils/retry";
+import { withSpan } from "../../utils/tracing";
 import {
   runWithFallback,
   streamWithFallback,
@@ -35,6 +36,8 @@ export const DEFAULT_TEMPERATURE = process.env.LLM_TEMPERATURE
 export interface ChatResponse {
   content: string;
   model?: string;
+  /** Token counts reported by the provider, when it reports them. */
+  usage?: { input?: number; output?: number };
 }
 
 export interface LLMProvider {
@@ -115,11 +118,43 @@ class FallbackLLMProvider implements LLMProvider {
   chat(messages: ChatMessage[], options?: ChatOptions): Promise<ChatResponse> {
     return runWithFallback(
       this.providers,
-      (p, name) =>
-        withRetry(() => p.chat(messages, this.optionsFor(name, options)), {
-          signal: options?.signal,
-          onRetry: logRetry(name),
-        }),
+      (p, name) => {
+        const opts = this.optionsFor(name, options);
+        // One span per provider attempt, so a fallback shows as a failed
+        // sibling followed by the provider that answered.
+        return withSpan(
+          "gen_ai.chat",
+          {
+            "openinference.span.kind": "LLM",
+            "gen_ai.operation.name": "chat",
+            "gen_ai.system": name,
+            "gen_ai.request.model": opts?.model ?? "default",
+            "gen_ai.request.temperature": opts?.temperature,
+            "input.value": messages[messages.length - 1]?.content,
+          },
+          async (span) => {
+            let retries = 0;
+            const log = logRetry(name);
+            const res = await withRetry(() => p.chat(messages, opts), {
+              signal: options?.signal,
+              onRetry: (...args: Parameters<typeof log>) => {
+                retries++;
+                span.set({ "llm.retries": retries });
+                log(...args);
+              },
+            });
+            span.set({
+              "gen_ai.response.model": res.model,
+              "gen_ai.usage.input_tokens": res.usage?.input,
+              "gen_ai.usage.output_tokens": res.usage?.output,
+              "llm.token_count.prompt": res.usage?.input,
+              "llm.token_count.completion": res.usage?.output,
+              "output.value": res.content,
+            });
+            return res;
+          },
+        );
+      },
       { kind: "chat", signal: options?.signal, isAbort: (e) => isAbortError(e, options?.signal) },
     );
   }

@@ -1,3 +1,4 @@
+import { withSpan } from "../../utils/tracing";
 import { getLLMProvider, isAbortError } from "../providers/provider";
 
 /** `unchecked`: the check didn't finish in time, so the answer was let through unverified. */
@@ -51,7 +52,24 @@ export function parseVerdict(raw: string): GroundingVerdict {
   return { safe: false, feedback: UNCLEAR_FEEDBACK };
 }
 
-export async function verifyGrounding(
+export function verifyGrounding(
+  context: string,
+  response: string,
+  providerName?: string,
+  question?: string,
+  signal?: AbortSignal,
+): Promise<GroundingVerdict> {
+  return withSpan("grounding.check", { "openinference.span.kind": "EVALUATOR", "grounding.provider": providerName ?? "default" }, async (span) => {
+    const verdict = await checkGrounding(context, response, providerName, question, signal);
+    span.set({
+      "grounding.verdict": verdict.unchecked ? "UNCHECKED" : verdict.safe ? "SAFE" : "UNSAFE",
+      "grounding.feedback": verdict.feedback,
+    });
+    return verdict;
+  });
+}
+
+async function checkGrounding(
   context: string,
   response: string,
   providerName?: string,

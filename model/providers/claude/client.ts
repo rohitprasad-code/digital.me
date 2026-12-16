@@ -99,7 +99,7 @@ export class ClaudeProvider implements LLMProvider {
       toClaudeRequest(await claudeModelSelector.resolve(options?.model), messages, options),
       { signal: options?.signal },
     );
-    return { content: textOf(response), model: response.model };
+    return { content: textOf(response), model: response.model, usage: { input: response.usage?.input_tokens, output: response.usage?.output_tokens } };
   }
 
   async *chatStream(
