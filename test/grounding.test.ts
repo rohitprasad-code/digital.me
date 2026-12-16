@@ -6,6 +6,7 @@ const providerAsked = vi.fn();
 
 vi.mock("../model/providers/provider", () => {
   return {
+    isAbortError: (_e: unknown, signal?: AbortSignal) => !!signal?.aborted,
     getLLMProvider: (name?: string) => (providerAsked(name), {
       chat: mockChat,
       chatStream: async function* () {},
@@ -80,5 +81,33 @@ describe("GROUNDING_PROVIDER", () => {
     mockChat.mockResolvedValueOnce({ content: "SAFE" });
     await verifyGrounding("I live in Ranchi.", "I live in Ranchi.", "groq");
     expect(providerAsked).toHaveBeenLastCalledWith("groq");
+  });
+});
+
+describe("grounding time limit", () => {
+  // A checker stuck on rate-limit retries: it only ends when its signal aborts.
+  const hangUntilAborted = (_m: unknown, opts: { signal?: AbortSignal }) =>
+    new Promise((_resolve, reject) => {
+      opts.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+    });
+
+  it("lets the answer through, marked unchecked, when the check runs too long", async () => {
+    process.env.GROUNDING_TIMEOUT_MS = "50";
+    mockChat.mockImplementationOnce(hangUntilAborted);
+    const started = Date.now();
+    const res = await verifyGrounding("I work at TCS.", "I work at TCS.");
+    delete process.env.GROUNDING_TIMEOUT_MS;
+    expect(res).toMatchObject({ safe: true, unchecked: true });
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("still cancels when the client disconnects", async () => {
+    process.env.GROUNDING_TIMEOUT_MS = "5000";
+    mockChat.mockImplementationOnce(hangUntilAborted);
+    const client = new AbortController();
+    const pending = verifyGrounding("I work at TCS.", "I work at TCS.", undefined, "Where?", client.signal);
+    client.abort();
+    await expect(pending).rejects.toThrow();
+    delete process.env.GROUNDING_TIMEOUT_MS;
   });
 });

@@ -1,6 +1,17 @@
 import { getLLMProvider, isAbortError } from "../providers/provider";
 
-export type GroundingVerdict = { safe: boolean; feedback?: string };
+/** `unchecked`: the check didn't finish in time, so the answer was let through unverified. */
+export type GroundingVerdict = { safe: boolean; feedback?: string; unchecked?: boolean };
+
+/**
+ * The answer is held until the check finishes, so a rate-limited checker
+ * (Groq retrying a 429) used to keep the user waiting 50 s for an answer that
+ * was ready in half a second. Past this limit the answer goes out unchecked.
+ */
+export function groundingTimeoutMs(): number {
+  const n = Number(process.env.GROUNDING_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 8000;
+}
 
 const UNCLEAR_FEEDBACK = "Response may contain unsupported claims.";
 
@@ -87,16 +98,23 @@ UNSAFE: <1-sentence description of the hallucinated or unsupported fact>
 
 Do not include any other text, reasoning, or markdown. Output only the exact required prefix.`;
 
+  const timeout = AbortSignal.timeout(groundingTimeoutMs());
+  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
     const result = await provider.chat([
       { role: "system", content: systemPrompt },
       { role: "user", content: "Verify if the Assistant's Response is fully grounded in and supported by the provided Context." }
-    ], { temperature: 0, signal });
+    ], { temperature: 0, signal: combined });
 
     return parseVerdict(result.content);
   } catch (error) {
-    if (isAbortError(error, signal)) throw error;
+    // Only the client hanging up cancels the request; our own time limit doesn't.
+    if (signal && isAbortError(error, signal)) throw error;
+    if (timeout.aborted) {
+      console.warn(`Grounding check timed out after ${groundingTimeoutMs()}ms; answer sent unchecked.`);
+      return { safe: true, unchecked: true, feedback: "Not checked: the grounding check timed out." };
+    }
     console.error("Grounding check failed:", error);
-    return { safe: true };
+    return { safe: true, unchecked: true, feedback: "Not checked: the grounding check failed." };
   }
 }

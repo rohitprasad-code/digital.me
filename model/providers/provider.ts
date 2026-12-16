@@ -89,18 +89,34 @@ const ENTRIES: ProviderEntry<LLMProvider>[] = REGISTRY.map(({ id }) => ({
   get: () => getSingleProvider(id),
 }));
 
+/**
+ * A model name belongs to the preferred provider ("openai/gpt-oss-20b" is a
+ * Groq id). Sent to Gemini or Ollama it only fails with 404, so backups get
+ * their own default model instead.
+ */
+export function optionsForProvider(preferred: string, name: string, options?: ChatOptions): ChatOptions | undefined {
+  if (!options?.model || name === preferred) return options;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { model, ...rest } = options;
+  return rest;
+}
+
 class FallbackLLMProvider implements LLMProvider {
   private providers: ProviderEntry<LLMProvider>[];
 
-  constructor(preferred: string) {
+  constructor(private preferred: string) {
     this.providers = preferFirst(ENTRIES, preferred);
+  }
+
+  private optionsFor(name: string, options?: ChatOptions): ChatOptions | undefined {
+    return optionsForProvider(this.preferred, name, options);
   }
 
   chat(messages: ChatMessage[], options?: ChatOptions): Promise<ChatResponse> {
     return runWithFallback(
       this.providers,
       (p, name) =>
-        withRetry(() => p.chat(messages, options), {
+        withRetry(() => p.chat(messages, this.optionsFor(name, options)), {
           signal: options?.signal,
           onRetry: logRetry(name),
         }),
@@ -109,7 +125,7 @@ class FallbackLLMProvider implements LLMProvider {
   }
 
   chatStream(messages: ChatMessage[], options?: ChatOptions): AsyncIterable<string> {
-    return streamWithFallback(this.providers, (p) => p.chatStream(messages, options), {
+    return streamWithFallback(this.providers, (p, name) => p.chatStream(messages, this.optionsFor(name, options)), {
       kind: "chat",
       signal: options?.signal,
       isAbort: (e) => isAbortError(e, options?.signal),

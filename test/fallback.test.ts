@@ -31,6 +31,12 @@ describe("isPersistentFailure", () => {
     expect(isPersistentFailure(httpError(400, "Your credit balance is too low"))).toBe(true);
     expect(isPersistentFailure(httpError(429, "You exceeded your current quota"))).toBe(true);
     expect(isPersistentFailure(httpError(429, "rate limited, retry soon"))).toBe(false);
+    // Groq's per-minute limit links to its billing page but is over in seconds.
+    expect(
+      isPersistentFailure(
+        httpError(429, "Rate limit reached on tokens per minute (TPM). Please try again in 7.5s. Need more tokens? Upgrade at https://console.groq.com/settings/billing"),
+      ),
+    ).toBe(false);
     expect(isPersistentFailure(httpError(400, "messages: field required"))).toBe(false);
     expect(isPersistentFailure(httpError(503))).toBe(false);
     expect(isPersistentFailure(new Error("fetch failed"))).toBe(false);
@@ -160,5 +166,16 @@ describe("trackModelUsed", () => {
     expect(a.used).toEqual({ provider: "a", model: "m1" });
     expect(describeModelUsed(b.used)).toBe("b");
     expect(describeModelUsed(undefined)).toBe("unknown");
+  });
+});
+
+describe("optionsForProvider", () => {
+  it("keeps a model name only for the provider it was meant for", async () => {
+    const { optionsForProvider } = await import("../model/providers/provider");
+    const opts = { model: "openai/gpt-oss-20b", temperature: 0 };
+    expect(optionsForProvider("groq", "groq", opts)).toBe(opts);
+    expect(optionsForProvider("groq", "gemini", opts)).toEqual({ temperature: 0 });
+    expect(optionsForProvider("groq", "ollama", { temperature: 0 })).toEqual({ temperature: 0 });
+    expect(optionsForProvider("groq", "gemini", undefined)).toBeUndefined();
   });
 });
