@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card, Flex, Text, Box, TextField, Table, Badge, Button } from "@radix-ui/themes";
 import { MagnifyingGlassIcon, ReloadIcon } from "@radix-ui/react-icons";
+import { PendingFacts } from "./PendingFacts";
 
 interface MemoryDoc {
   id: string;
@@ -90,6 +91,7 @@ export function MemoryExplorer() {
   return (
     <Card size="3" style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <Flex direction="column" gap="4" style={{ height: "100%" }}>
+        <PendingFacts onApproved={refreshDocuments} />
         {/* Title and Refresh */}
         <Flex justify="between" align="center">
           <Box>

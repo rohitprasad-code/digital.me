@@ -25,6 +25,8 @@ import { verifyGrounding } from "@/model/middleware/grounding";
 import { buildGroundingContext } from "@/model/middleware/grounding_context";
 
 import { logger } from "@/utils/logger";
+import { compactHistory, SUMMARY_SYSTEM, transcript } from "@/model/history";
+import { proposeFactsFrom } from "@/jobs/fact_review";
 import { StageTimer } from "@/utils/stage_timer";
 import { describeError } from "@/utils/retry";
 import { getEncoding } from "js-tiktoken";
@@ -319,12 +321,30 @@ export async function POST(req: NextRequest) {
     // Length rules live in each mode's prompt; a global "max 1-2 sentences"
     // here used to override the recruiter mode's own rule.
     // Extract user/assistant messages (exclude any prior system messages)
-    const baseConversation: ChatTurn[] = messages.map(
+    const fullConversation: ChatTurn[] = messages.map(
       (m: { role: string; content: string }) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
       }),
     );
+    // Long histories: older turns become one summary turn, the recent ones stay as they are.
+    const compacted = await timer.time("summarise", () =>
+      compactHistory(fullConversation, async (older) => {
+        const res = await getLLMProvider().chat(
+          [
+            { role: "system", content: SUMMARY_SYSTEM },
+            { role: "user", content: transcript(older) },
+          ],
+          { temperature: 0 },
+        );
+        return res.content;
+      }).catch((err) => {
+        logger.log(`Chat /history: summary failed, sending full history (${describeError(err)})`);
+        return { turns: fullConversation, summarised: 0 };
+      }),
+    );
+    if (compacted.summarised) logger.log(`Chat /history: summarised ${compacted.summarised} older turns`);
+    const baseConversation: ChatTurn[] = compacted.turns;
     // One builder for every request: static system prompt with <profile>,
     // earlier turns unchanged, then <context> and <question> on the last turn.
     // Multi-step questions (dates, totals, comparisons) get a <thinking> step;
@@ -607,6 +627,9 @@ export async function POST(req: NextRequest) {
     // byte reaches the client only now: time-to-first-token equals the total.
     const modelUsed = describeModelUsed(answeredBy);
     logger.log(`Chat /timing: model=${modelUsed} ${timer.summary()} prompt=${prompt.version}`);
+
+    // Proposes facts for review; runs after the reply and never delays it.
+    if (process.env.FACT_EXTRACTION !== "off") void proposeFactsFrom(fullConversation);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
