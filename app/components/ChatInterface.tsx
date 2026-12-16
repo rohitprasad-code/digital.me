@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useSyncExternalStore } from "react";
+import { AnswerFeedback } from "./AnswerFeedback";
 import {
   ScrollArea,
   TextField,
@@ -25,6 +26,8 @@ type Message = {
   uiOnly?: boolean;
   /** Chunks the answer cited, shown as chips under it. */
   sources?: Source[];
+  /** The answer's trace id, for 👍/👎 feedback. */
+  traceId?: string;
 };
 
 type Source = { id: string; source: string; section: string };
@@ -142,10 +145,10 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     let placeholderAdded = false;
 
     // Replaces the last message without mutating the previous state object.
-    const setLastAssistant = (content: string, uiOnly = false, sources?: Source[]) =>
+    const setLastAssistant = (content: string, uiOnly = false, sources?: Source[], traceId?: string) =>
       setMessages((prev) => [
         ...prev.slice(0, -1),
-        { role: "assistant", content, uiOnly, sources },
+        { role: "assistant", content, uiOnly, sources, traceId },
       ]);
 
     try {
@@ -214,7 +217,12 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       assistantMessage += decoder.decode(); // flush any buffered bytes
       // The [c1] markers become chips; stripping them also keeps old chunk
       // ids out of the history sent with the next question.
-      setLastAssistant(stripCitations(assistantMessage), false, parseSources(response.headers.get("x-sources")));
+      setLastAssistant(
+        stripCitations(assistantMessage),
+        false,
+        parseSources(response.headers.get("x-sources")),
+        response.headers.get("x-trace-id") || undefined,
+      );
 
       const total = performance.now() - startedAt;
       console.info(
@@ -324,6 +332,9 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                         </Badge>
                       ))}
                     </Flex>
+                  )}
+                  {msg.role === "assistant" && msg.traceId && !msg.uiOnly && (
+                    <AnswerFeedback key={msg.traceId} traceId={msg.traceId} />
                   )}
                 </Box>
               </Flex>

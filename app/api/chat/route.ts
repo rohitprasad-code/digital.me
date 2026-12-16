@@ -28,6 +28,7 @@ import { compactHistory, SUMMARY_SYSTEM, transcript } from "@/model/history";
 import { proposeFactsFrom } from "@/jobs/fact_review";
 import { StageTimer } from "@/utils/stage_timer";
 import { withTrace, withSpan, type Span } from "@/utils/tracing";
+import { newAnswerId, rememberAnswer } from "@/memory/feedback";
 import { describeError } from "@/utils/retry";
 import { getEncoding } from "js-tiktoken";
 
@@ -663,6 +664,10 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
     });
     logger.log(`Chat /timing: model=${modelUsed} ${timer.summary()} prompt=${prompt.version}`);
 
+    // Feedback names this id; the server keeps the question and answer for it.
+    const traceId = rootSpan.traceId || newAnswerId();
+    rememberAnswer(traceId, { question: lastUserMessage, answer: finalResponseText, model: modelUsed });
+
     // Proposes facts for review; runs after the reply and never delays it.
     if (process.env.FACT_EXTRACTION !== "off") void proposeFactsFrom(fullConversation);
 
@@ -679,6 +684,7 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
         "Content-Type": "text/plain; charset=utf-8",
         "Transfer-Encoding": "chunked",
         "X-Model": modelUsed,
+        "X-Trace-Id": traceId,
         // Headers must be ASCII, so the JSON is URI-encoded.
         "X-Sources": encodeURIComponent(JSON.stringify(citedSources)),
         "X-Citations": JSON.stringify({ validRate: citations.validRate, invalid: citations.invalid.length, uncited: citations.uncited.length }),

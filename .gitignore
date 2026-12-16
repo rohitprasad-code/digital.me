@@ -73,3 +73,6 @@ debug/
 # Local eval run outputs
 eval/results/
 /workspace
+
+# Candidate eval cases from visitor 👎 feedback (visitor questions; curate into questions.jsonl)
+eval/feedback_cases.jsonl
