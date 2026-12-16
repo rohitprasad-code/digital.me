@@ -4,7 +4,11 @@ import { callKey, withTimeout, Budget, errorResult, loopLimits, runSettled } fro
 
 vi.mock("../model/registry/tools", () => {
   const TOOL_MAP: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {};
-  return { TOOL_MAP, toolSchemas: [], initializeMcpTools: vi.fn(), isInitialized: true };
+  const toolSchemas = ["echo", "explode"].map((name) => ({
+    type: "function",
+    function: { name, description: name, parameters: { type: "object", properties: {} } },
+  }));
+  return { TOOL_MAP, toolSchemas, initializeMcpTools: vi.fn(), isInitialized: true };
 });
 
 const mockCreate = vi.fn();
@@ -88,6 +92,19 @@ describe("runSettled", () => {
     const task = async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 10)); active--; };
     await runSettled(Array.from({ length: 8 }, () => task), 3);
     expect(peak).toBe(3);
+  });
+});
+
+describe("agent tool filter", () => {
+  it("sends only the tools that pass the filter, and none when nothing passes", async () => {
+    process.env.GROQ_API_KEY = "mock-key";
+    process.env.GROQ_CHAT_MODEL = "fake";
+    mockCreate.mockReset();
+    mockCreate.mockResolvedValue(textReply("ok"));
+    await runAgentLoop("sys", [{ role: "user", content: "hi" }], undefined, undefined, (n) => n === "echo");
+    expect(mockCreate.mock.calls[0][0].tools.map((t: { function: { name: string } }) => t.function.name)).toEqual(["echo"]);
+    await runAgentLoop("sys", [{ role: "user", content: "hi" }], undefined, undefined, () => false);
+    expect(mockCreate.mock.calls[1][0].tools).toBeUndefined();
   });
 });
 

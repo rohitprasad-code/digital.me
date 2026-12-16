@@ -48,6 +48,8 @@ export async function runAgentLoop(
   userMessages: { role: "user" | "assistant"; content: string }[],
   toolOutputs?: string[],
   signal?: AbortSignal,
+  /** Keeps only the tools whose names pass; all registered tools by default. */
+  toolFilter?: (toolName: string) => boolean,
 ): Promise<string> {
   if (!isInitialized) {
     await initializeMcpTools();
@@ -59,6 +61,9 @@ export async function runAgentLoop(
     ...userMessages,
   ];
 
+  const tools = (toolSchemas as unknown as ChatCompletionTool[]).filter(
+    (t) => !toolFilter || toolFilter(t.function?.name ?? ""),
+  );
   const limits = loopLimits();
   const budget = new Budget(limits.budgetMs);
   const seenCalls = new Set<string>();
@@ -77,8 +82,7 @@ export async function runAgentLoop(
           groq.chat.completions.create({
             model,
             messages,
-            tools: toolSchemas as unknown as ChatCompletionTool[],
-            tool_choice: "auto",
+            ...(tools.length > 0 && { tools, tool_choice: "auto" as const }),
             temperature: DEFAULT_TEMPERATURE,
             ...reasoningEffortFor(model),
           }, { signal }),
