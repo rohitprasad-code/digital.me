@@ -1,8 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import fs from "fs";
-import path from "path";
 import { log } from "./logger";
+import { getMcpFile, enabledMcpServers } from "./workspace";
 
 export interface IngestTask {
   tool: string;
@@ -37,16 +36,10 @@ export class McpClientManager {
   private isCleanupRegistered = false;
 
   async init(relevantServers?: string[]) {
-    const configPath = path.resolve(process.cwd(), "mcp_config.json");
-    if (!fs.existsSync(configPath)) {
-      log.warn("mcp_config.json not found, starting without MCP servers");
-      return;
-    }
-
     try {
-      this.config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+      this.config = { ...getMcpFile(), mcpServers: enabledMcpServers() } as McpConfig;
     } catch (error) {
-      log.error("Failed to parse mcp_config.json", error instanceof Error ? error.message : String(error));
+      log.error("Failed to read the workspace MCP settings", error instanceof Error ? error.message : String(error));
       return;
     }
 

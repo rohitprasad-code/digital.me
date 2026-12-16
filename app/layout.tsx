@@ -10,10 +10,17 @@ const outfit = Outfit({
   variable: "--font-outfit",
 });
 
-export const metadata: Metadata = {
-  title: "Digital Me - Rohit Prasad",
-  description: "Interactive Digital Twin AI Portfolio",
-};
+// Read per request so a name changed in Settings shows without a rebuild.
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const { getProfile } = await import("@/utils/workspace");
+  const name = String(getProfile().profile?.name ?? "").trim();
+  return {
+    title: name ? `Digital Me - ${name}` : "Digital Me",
+    description: "Interactive Digital Twin AI Portfolio",
+  };
+}
 
 export default function RootLayout({
   children,

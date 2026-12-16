@@ -72,3 +72,4 @@ debug/
 
 # Local eval run outputs
 eval/results/
+/workspace

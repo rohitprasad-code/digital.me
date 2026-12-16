@@ -15,6 +15,7 @@ import {
 } from "@radix-ui/themes";
 import { PaperPlaneIcon, StopIcon } from "@radix-ui/react-icons";
 import { Mode } from "./ContextSelector";
+import { useModes } from "./useModes";
 import { stripCitations } from "@/model/middleware/citations";
 
 type Message = {
@@ -49,11 +50,12 @@ const readLocal = (key: string) =>
   typeof window === "undefined" ? "" : localStorage.getItem(key) || "";
 
 export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
+  const { modes: modeOptions, owner: ownerName } = useModes();
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
       content:
-        "Hello! I'm Rohit's Digital Twin 🚀\nI can tell you about my engineering work, or we can just chat. What would you like to know?",
+        "Hello! I'm a digital twin 🚀\nI can tell you about my work and life, or we can just chat. What would you like to know?",
       uiOnly: true,
     },
   ]);
@@ -373,7 +375,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
               </Text>
               <Text size="1" color="gray" style={{ maxWidth: "340px" }}>
                 You have sent all 5 free messages. Unlock unlimited chats with
-                Rohit&apos;s Digital Twin by entering a passcode or an API key
+                {ownerName ? `${ownerName}\u2019s` : "this"} Digital Twin by entering a passcode or an API key
                 below.
               </Text>
               <Flex direction="column" gap="2" width="100%" mt="2">
@@ -464,9 +466,11 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                   >
                     <Select.Trigger variant="ghost" />
                     <Select.Content>
-                      <Select.Item value="default">Auto</Select.Item>
-                      <Select.Item value="recruiter">Recruiter</Select.Item>
-                      <Select.Item value="social">Friend</Select.Item>
+                      {modeOptions.map((m) => (
+                        <Select.Item key={m.id} value={m.id}>
+                          {m.label}
+                        </Select.Item>
+                      ))}
                     </Select.Content>
                   </Select.Root>
                 </Flex>

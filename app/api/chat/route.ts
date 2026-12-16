@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import { getLLMProvider, isAbortError } from "@/model/providers/provider";
 import { trackModelUsed, describeModelUsed, type ModelUsed } from "@/model/providers/fallback";
 import { ContextMode, isValidMode } from "@/model/prompts/core";
@@ -25,6 +23,7 @@ import { verifyGrounding } from "@/model/middleware/grounding";
 import { buildGroundingContext } from "@/model/middleware/grounding_context";
 
 import { logger } from "@/utils/logger";
+import { enabledMcpServers } from "@/utils/workspace";
 import { compactHistory, SUMMARY_SYSTEM, transcript } from "@/model/history";
 import { proposeFactsFrom } from "@/jobs/fact_review";
 import { StageTimer } from "@/utils/stage_timer";
@@ -136,16 +135,14 @@ export async function POST(req: NextRequest) {
         // Dynamically detect relevant MCP servers based on query keywords to prevent starting unused processes
         let relevantServers: string[] | undefined = undefined;
         try {
-          const configPath = path.resolve(process.cwd(), "mcp_config.json");
-          if (fs.existsSync(configPath)) {
-            const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
-            const mcpServers = config.mcpServers || {};
+          {
+            const mcpServers = enabledMcpServers();
             relevantServers = gateServers(Object.keys(mcpServers), searchQuery);
             agentServers = relevantServers;
             logger.log(`Chat /path: ${agentServers.length ? `agent [${agentServers.join(", ")}]` : "workflow"}`);
           }
         } catch (e) {
-          console.error("Failed to parse mcp_config.json to filter relevant servers", e);
+          console.error("Failed to read MCP servers to filter relevant ones", e);
         }
 
         try {

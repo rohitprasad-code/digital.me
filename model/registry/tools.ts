@@ -15,6 +15,19 @@ export const TOOL_MAP: Record<
 export const toolSchemas: Record<string, unknown>[] = [];
 export let isInitialized = false;
 
+/**
+ * Closes every MCP client and forgets their tools, so the next request
+ * connects with the servers as they are now in the workspace settings.
+ */
+export async function reloadMcpTools() {
+  await mcpManager.close();
+  mcpManager.config = null;
+  isInitialized = false;
+  allToolDefinitions.length = 0;
+  toolSchemas.length = 0;
+  for (const key of Object.keys(TOOL_MAP)) delete TOOL_MAP[key];
+}
+
 export async function initializeMcpTools(relevantServers?: string[]) {
   const connectedClients = mcpManager.getClients();
   if (isInitialized && relevantServers && relevantServers.every(s => connectedClients.has(s))) {

@@ -9,13 +9,16 @@ import { McpTestPanel } from "./components/McpTestPanel";
 import { WeeklyReport } from "./components/WeeklyReport";
 import { MemoryExplorer } from "./components/MemoryExplorer";
 import { HallucinationLogs } from "./components/HallucinationLogs";
+import { SettingsPanel } from "./components/settings/SettingsPanel";
+
+type Tab = "chat" | "memory" | "playground" | "logs" | "settings";
 
 import { GearIcon, BellIcon } from "@radix-ui/react-icons";
 import Image from "next/image";
 
 export default function Dashboard() {
   const [mode, setMode] = useState<Mode>("default");
-  const [activeTab, setActiveTab] = useState<"chat" | "memory" | "playground" | "logs">("chat");
+  const [activeTab, setActiveTab] = useState<Tab>("chat");
 
   return (
     <Box
@@ -66,7 +69,7 @@ export default function Dashboard() {
               paddingLeft: "16px",
             }}
           >
-            <Button variant="ghost" size="2" style={{ color: "var(--gray-11)" }}>
+            <Button variant="ghost" size="2" style={{ color: "var(--gray-11)" }} onClick={() => setActiveTab("settings")} aria-label="Settings">
               <GearIcon width="18" height="18" />
             </Button>
             <Button variant="ghost" size="2" style={{ color: "var(--gray-11)", position: "relative" }}>
@@ -155,13 +158,14 @@ export default function Dashboard() {
           >
             <SegmentedControl.Root
               value={activeTab}
-              onValueChange={(val) => setActiveTab(val as "chat" | "memory" | "playground" | "logs")}
+              onValueChange={(val) => setActiveTab(val as Tab)}
               size="2"
             >
               <SegmentedControl.Item value="chat">💬 Chat</SegmentedControl.Item>
               <SegmentedControl.Item value="memory">🔍 Memory</SegmentedControl.Item>
               <SegmentedControl.Item value="playground">🔧 Playground</SegmentedControl.Item>
               <SegmentedControl.Item value="logs">⚠️ Logs</SegmentedControl.Item>
+              <SegmentedControl.Item value="settings">⚙️ Settings</SegmentedControl.Item>
             </SegmentedControl.Root>
 
             <Flex align="center" gap="2">
@@ -203,6 +207,11 @@ export default function Dashboard() {
             <Box style={{ display: activeTab === "logs" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
               <HallucinationLogs />
             </Box>
+            {activeTab === "settings" && (
+              <Box style={{ display: "flex", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
+                <SettingsPanel />
+              </Box>
+            )}
           </Box>
         </Box>
       </Flex>
