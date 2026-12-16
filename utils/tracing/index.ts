@@ -13,6 +13,8 @@ import { encodeTrace, type Attr, type SpanSpec } from "./otlp";
 import { redact } from "../redact";
 
 export interface Span {
+  /** Hex trace id, or "" when tracing is off. */
+  readonly traceId: string;
   /** Adds attributes; undefined values are skipped. */
   set(attrs: Record<string, Attr | undefined | null>): void;
   /** Marks the span as failed without ending it. */
@@ -29,7 +31,7 @@ interface Active {
   spanId: Buffer;
 }
 
-const NOOP: Span = { set() {}, fail() {} };
+const NOOP: Span = { traceId: "", set() {}, fail() {} };
 const storage = new AsyncLocalStorage<Active>();
 
 /** Longest string kept in one attribute, so a big context can't bloat a trace. */
@@ -44,8 +46,9 @@ export function tracingEnabled(): boolean {
   return endpoint() !== null;
 }
 
-function makeSpan(spec: SpanSpec): Span {
+function makeSpan(spec: SpanSpec, traceId = ""): Span {
   return {
+    traceId,
     set(attrs) {
       for (const [k, v] of Object.entries(attrs)) {
         if (v === undefined || v === null || (typeof v === "number" && !Number.isFinite(v))) continue;
@@ -64,6 +67,38 @@ function makeSpan(spec: SpanSpec): Span {
   };
 }
 
+/**
+ * Attaches a human judgement to a trace (Phoenix trace annotation), e.g. a
+ * visitor's thumbs up or down. Returns false when tracing is off or the
+ * collector refuses it; never throws.
+ */
+export async function annotateTrace(
+  traceId: string,
+  name: string,
+  result: { label?: string; score?: number; explanation?: string },
+): Promise<boolean> {
+  const url = endpoint();
+  if (!url || !/^[0-9a-f]{32}$/.test(traceId)) return false;
+  try {
+    const res = await fetch(`${url}/v1/trace_annotations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        data: [{
+          trace_id: traceId,
+          name,
+          annotator_kind: "HUMAN",
+          result: { ...result, explanation: result.explanation ? redact(result.explanation) : undefined },
+        }],
+      }),
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function run<T>(
   trace: TraceState,
   parent: Buffer | undefined,
@@ -72,7 +107,7 @@ async function run<T>(
   fn: (span: Span) => Promise<T> | T,
 ): Promise<T> {
   const spec: SpanSpec = { name, spanId: randomBytes(8), parent, startMs: Date.now(), endMs: 0, attrs: {} };
-  const span = makeSpan(spec);
+  const span = makeSpan(spec, trace.traceId.toString("hex"));
   span.set(attrs);
   try {
     return await storage.run({ trace, spanId: spec.spanId }, () => fn(span));
