@@ -44,6 +44,10 @@ export function isPersistentFailure(err: unknown): boolean {
     return true;
   }
   const message = err instanceof Error ? err.message : String(err);
+  // A rate limit that says when to retry is temporary. Groq's per-minute 429
+  // ends with an upgrade link to its billing page, which used to read as "out
+  // of credit" and benched Groq for 5 minutes, leaving only slow local Ollama.
+  if (status === 429 && /try again in/i.test(message)) return false;
   return (
     (status === 400 || status === 429) &&
     /credit balance|billing|exceeded your current quota/i.test(message)
