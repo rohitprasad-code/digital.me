@@ -52,3 +52,31 @@ services:
       - digital-me
     restart: unless-stopped
 
+  # ── Tracing UI (optional — start with: docker compose --profile observability up -d phoenix) ─
+  # Arize Phoenix: one container that stores traces and shows them at
+  # http://localhost:6006. It accepts OpenTelemetry (OTLP) on 6006 (HTTP,
+  # /v1/traces) and 4317 (gRPC). Ports bind to 127.0.0.1, so traces stay on
+  # this machine.
+  phoenix:
+    image: arizephoenix/phoenix:${PHOENIX_VERSION:-version-23.0.0}
+    container_name: digital-me-phoenix
+    profiles:
+      - observability
+    ports:
+      - "127.0.0.1:6006:6006"
+      - "127.0.0.1:4317:4317"
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+      # Inside the container Phoenix binds to all interfaces, which turns its
+      # login on by default. The ports above are published only to 127.0.0.1,
+      # so only this machine can reach it; drop the 127.0.0.1 and set this to
+      # true (with PHOENIX_SECRET) before exposing it anywhere else.
+      PHOENIX_ENABLE_AUTH: "false"
+      # Phoenix reports anonymous usage to its makers by default; traces stay here.
+      PHOENIX_TELEMETRY_ENABLED: "false"
+    volumes:
+      - phoenix_data:/mnt/data
+    restart: unless-stopped
+
+volumes:
+  phoenix_data:
