@@ -16,6 +16,7 @@ import { checkCitations } from "@/model/middleware/citations";
 import { rewriteStandalone } from "@/memory/retrieval/rewrite";
 import { MemoryRouter, getCategoryForMemoryType } from "@/memory/router";
 import { runAgentLoop } from "@/model/agents/groq_agent";
+import { relevantServers as gateServers, toolBelongsTo } from "@/memory/agent_gate";
 import { runAgentLoop as runJsonAgentLoop } from "@/model/agents/json_agent";
 import { initializeMcpTools } from "@/model/registry/tools";
 import { registry } from "@/model/registry/unified";
@@ -111,6 +112,10 @@ export async function POST(req: NextRequest) {
     // Chunk id -> where it came from, for the source chips in the UI.
     const sources = new Map<string, { source: string; section: string }>();
     let detectedMode: ContextMode = mode || "default";
+    // MCP servers this question needs. Empty: the fixed workflow answers
+    // (retrieve, then one generation call). Otherwise the agent runs with
+    // only these servers' tools.
+    let agentServers: string[] = [];
 
     if (messages.length > 0) {
       const lastMessage = messages[messages.length - 1];
@@ -133,9 +138,9 @@ export async function POST(req: NextRequest) {
           if (fs.existsSync(configPath)) {
             const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
             const mcpServers = config.mcpServers || {};
-            relevantServers = Object.keys(mcpServers).filter(serverName => 
-              router.isToolRelevant(serverName, searchQuery)
-            );
+            relevantServers = gateServers(Object.keys(mcpServers), searchQuery);
+            agentServers = relevantServers;
+            logger.log(`Chat /path: ${agentServers.length ? `agent [${agentServers.join(", ")}]` : "workflow"}`);
           }
         } catch (e) {
           console.error("Failed to parse mcp_config.json to filter relevant servers", e);
@@ -356,23 +361,14 @@ export async function POST(req: NextRequest) {
     timer.mark("retrieval");
     signal.throwIfAborted();
 
-    // Initialize MCP tools if not already initialized
-    try {
-      const lastUserMsg = messages.length > 0 ? messages[messages.length - 1].content : "";
-      let relevantServers: string[] | undefined = undefined;
+    // Servers were chosen from the rewritten question above; connect any
+    // that aren't up yet.
+    if (agentServers.length > 0) {
       try {
-        const configPath = path.resolve(process.cwd(), "mcp_config.json");
-        if (fs.existsSync(configPath)) {
-          const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
-          const mcpServers = config.mcpServers || {};
-          relevantServers = Object.keys(mcpServers).filter(serverName => 
-            router.isToolRelevant(serverName, lastUserMsg)
-          );
-        }
-      } catch {}
-      await initializeMcpTools(relevantServers);
-    } catch (mcpErr) {
-      console.error("Failed to initialize MCP tools during chat:", mcpErr);
+        await initializeMcpTools(agentServers);
+      } catch (mcpErr) {
+        console.error("Failed to initialize MCP tools during chat:", mcpErr);
+      }
     }
 
     timer.mark("mcp_init");
@@ -387,11 +383,13 @@ export async function POST(req: NextRequest) {
     const lastUserMessage =
       messages.length > 0 ? messages[messages.length - 1].content : "";
 
-    if (isGroqProvider) {
+    const onlyGated = (name: string) => toolBelongsTo(name, agentServers);
+
+    if (isGroqProvider && agentServers.length > 0) {
       try {
         const toolOutputs: string[] = [];
         let agentResponse = await generate(() =>
-          runAgentLoop(systemPrompt, conversationMessages, toolOutputs, signal),
+          runAgentLoop(systemPrompt, conversationMessages, toolOutputs, signal, onlyGated),
         );
         ranAgent = true;
 
@@ -423,7 +421,7 @@ export async function POST(req: NextRequest) {
             const correctiveMessages = turnMessages(groundingWarning(grounding.feedback));
             const correctiveToolOutputs: string[] = [];
             agentResponse = await generate(() =>
-              runAgentLoop(systemPrompt, correctiveMessages, correctiveToolOutputs, signal),
+              runAgentLoop(systemPrompt, correctiveMessages, correctiveToolOutputs, signal, onlyGated),
             );
             const correctiveVerificationContext = buildGroundingContext(
               contextString,
@@ -451,7 +449,7 @@ export async function POST(req: NextRequest) {
         if (isAbortError(agentError, signal)) throw agentError;
         console.error(`Groq Agent loop failed, falling back: ${describeError(agentError)}`);
       }
-    } else {
+    } else if (!isGroqProvider && agentServers.length > 0) {
       // For non-Groq providers, run the JSON-based agent loop if tools are registered
       const registeredTools = registry.listTools();
       if (registeredTools.length > 0) {
