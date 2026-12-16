@@ -1,4 +1,5 @@
 import { withSpan } from "../../utils/tracing";
+import { redact } from "../../utils/redact";
 import { rerank, rerankCandidates } from "../retrieval/rerank";
 import { Document, IVectorStore, VectorSearchFilter } from "./types";
 import { PostgresVectorStore } from "./provider/postgres";
@@ -136,11 +137,13 @@ export class VectorStore implements IVectorStore {
     feedback?: string,
   ) {
     logger.log("DB /insert");
+    // These rows keep a visitor's question for review; contact details and
+    // keys in it are redacted first, whichever store holds them.
     const res = await this.store.logHallucination(
-      query,
-      response,
+      redact(query),
+      redact(response),
       isSafe,
-      feedback,
+      feedback && redact(feedback),
     );
     logger.log("DB /output");
     return res;
