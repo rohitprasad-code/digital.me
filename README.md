@@ -68,7 +68,7 @@ digital-me/
 │   └── prompts/          # System prompts & prompt templates
 ├── public/               # Raw static data sources
 │   ├── codes/            # Structured config (e.g., me.json, router_config.json)
-│   └── documents/        # PDFs, Markdown, Text (e.g., resume.pdf)
+│   └── documents/        # Legacy uploads (read by ingest, not served); new ones go to workspace/knowledge
 └── scripts/
     └── dev-cli.js        # Dev helper for CLI execution
 ```
@@ -117,12 +117,23 @@ LINKEDIN_CLIENT_SECRET=your_linkedin_secret
 # DIGITAL_ME_API_URL=http://localhost:7001/api
 ```
 
-### 3. Prepare Your Data
+### 3. First-run setup
 
-| File                           | Purpose                                               |
-| ------------------------------ | ----------------------------------------------------- |
-| `public/documents/resume.pdf`  | Your resume (parsed via LLM into structured sections) |
-| `public/codes/me.json`         | Structured personal metadata / identity configuration |
+Everything that makes the twin yours lives in a gitignored `workspace/` folder (or the folder in `WORKSPACE_DIR`). A fresh clone starts as a neutral twin:
+
+- `workspace/profile.json` is seeded from `public/codes/me.json` if it exists, otherwise from `public/codes/me.example.json`.
+- `workspace/mcp.json` is seeded from `mcp_config.json` if it exists, otherwise from `mcp_config.example.json` (just the in-repo notes server).
+
+Then start the app and open **Settings**:
+
+1. **Profile**: your name, role, location, bio, and any other details (experience, projects, links) as JSON.
+2. **Modes**: the answer modes visitors can pick, plus extra system prompt instructions.
+3. **MCP servers**: the tools the twin can call. Secrets are masked in the UI and kept in `workspace/mcp.json`.
+4. **Knowledge**: drop files or add links. They are stored in `workspace/knowledge/` and ingested into memory.
+
+Set `ADMIN_TOKEN` in `.env` before you expose the app beyond your own machine; Settings and other admin actions require it.
+
+Uploaded documents go to `workspace/knowledge/`, which is never served by URL. Older installs kept them in `public/documents/`: ingest still reads that folder, but the app no longer serves it publicly. Move those files into Settings > Knowledge when convenient.
 
 ### 4. Run
 
