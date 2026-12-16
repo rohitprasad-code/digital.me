@@ -10,6 +10,7 @@
 import { AsyncLocalStorage } from "async_hooks";
 import { randomBytes } from "crypto";
 import { encodeTrace, type Attr, type SpanSpec } from "./otlp";
+import { redact } from "../redact";
 
 export interface Span {
   /** Adds attributes; undefined values are skipped. */
@@ -48,11 +49,17 @@ function makeSpan(spec: SpanSpec): Span {
     set(attrs) {
       for (const [k, v] of Object.entries(attrs)) {
         if (v === undefined || v === null || (typeof v === "number" && !Number.isFinite(v))) continue;
-        spec.attrs[k] = typeof v === "string" && v.length > MAX_ATTR_CHARS ? `${v.slice(0, MAX_ATTR_CHARS)}…` : v;
+        if (typeof v !== "string") {
+          spec.attrs[k] = v;
+          continue;
+        }
+        // Traces hold questions, answers and retrieved chunks: redact before storing.
+        const clean = redact(v);
+        spec.attrs[k] = clean.length > MAX_ATTR_CHARS ? `${clean.slice(0, MAX_ATTR_CHARS)}…` : clean;
       }
     },
     fail(message) {
-      spec.error = message || "error";
+      spec.error = redact(message) || "error";
     },
   };
 }
