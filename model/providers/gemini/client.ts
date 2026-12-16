@@ -77,7 +77,8 @@ export class GeminiProvider implements LLMProvider {
     });
     const text = result.response.text();
 
-    return { content: text, model: modelName };
+    const meta = result.response.usageMetadata;
+    return { content: text, model: modelName, usage: { input: meta?.promptTokenCount, output: meta?.candidatesTokenCount } };
   }
 
   async *chatStream(

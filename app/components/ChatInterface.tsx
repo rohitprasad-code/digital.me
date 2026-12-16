@@ -63,6 +63,10 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
   const [isLoading, setIsLoading] = useState(false);
   // One controller per request; Stop aborts it, which also cancels the server's work.
   const abortRef = useRef<AbortController | null>(null);
+  // Groups this page's chat turns into one session in the traces.
+  const [sessionId] = useState(() =>
+    typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()),
+  );
   const [availableModels, setAvailableModels] = useState<
     { id: string; name: string }[]
   >([]);
@@ -157,7 +161,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
 
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers,
+        headers: { ...headers, "x-session-id": sessionId },
         signal: controller.signal,
         body: JSON.stringify({
           // The model has no memory between requests: the whole conversation is

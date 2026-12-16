@@ -27,6 +27,7 @@ import { enabledMcpServers } from "@/utils/workspace";
 import { compactHistory, SUMMARY_SYSTEM, transcript } from "@/model/history";
 import { proposeFactsFrom } from "@/jobs/fact_review";
 import { StageTimer } from "@/utils/stage_timer";
+import { withTrace, withSpan, type Span } from "@/utils/tracing";
 import { describeError } from "@/utils/retry";
 import { getEncoding } from "js-tiktoken";
 
@@ -65,6 +66,15 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  // One trace per request; the client sends a session id so a conversation's
+  // turns can be grouped. Every step below adds itself as a child span.
+  const sessionId = (req.headers.get("x-session-id") || "").slice(0, 64) || undefined;
+  return withTrace("chat.request", { "session.id": sessionId, "openinference.span.kind": "CHAIN" }, (span) =>
+    handleChat(req, span),
+  );
+}
+
+async function handleChat(req: NextRequest, rootSpan: Span) {
   // Fires when the client disconnects (Stop button, closed tab). Every model
   // call below receives it, so a cancelled request stops spending tokens.
   const signal = req.signal;
@@ -125,11 +135,20 @@ export async function POST(req: NextRequest) {
         // A follow-up ("and before that?") is rewritten into a standalone
         // question for routing and search; the model still answers the
         // user's own words.
-        const searchQuery = await rewriteStandalone(messages, req.signal);
+        rootSpan.set({ "input.value": lastMessage.content, "chat.turns": messages.length });
+        const searchQuery = await withSpan("chat.rewrite", { "openinference.span.kind": "CHAIN" }, async (s) => {
+          const q = await rewriteStandalone(messages, req.signal);
+          s.set({ "input.value": lastMessage.content, "output.value": q, "rewrite.changed": q !== lastMessage.content });
+          return q;
+        });
         if (searchQuery !== lastMessage.content) logger.log(`Chat /rewrite: "${searchQuery}"`);
         // Auto-detect intent if no explicit mode was provided
         if (!mode) {
-          detectedMode = await router.detectIntent(searchQuery);
+          detectedMode = await withSpan("router.intent", {}, async (s) => {
+            const m = await router.detectIntent(searchQuery);
+            s.set({ "router.mode": m });
+            return m;
+          });
         }
 
         // Dynamically detect relevant MCP servers based on query keywords to prevent starting unused processes
@@ -160,7 +179,11 @@ export async function POST(req: NextRequest) {
             isDbInitialized = true;
           }
           // Concentric Ring 1: Category-filtered search based on routed memory type
-          const memoryType = await router.route(searchQuery);
+          const memoryType = await withSpan("router.memory", {}, async (s) => {
+            const t = await router.route(searchQuery);
+            s.set({ "router.memory_type": String(t), "router.agent_servers": agentServers.join(",") || "none" });
+            return t;
+          });
           const targetCategory = getCategoryForMemoryType(memoryType);
 
           let dbSearchPromise = Promise.resolve<{ doc: { id?: string; content: string; metadata?: Record<string, unknown> }; score: number }[]>([]);
@@ -183,7 +206,7 @@ export async function POST(req: NextRequest) {
           if (range) logger.log(`Router /date: ${range.label}`);
 
           if (!isConversational && !isPurePresence) {
-            dbSearchPromise = vectorStore
+            dbSearchPromise = withSpan("retrieval", { "retrieval.category": targetCategory, "retrieval.k": 10, "openinference.span.kind": "RETRIEVER", "input.value": searchQuery }, () => vectorStore
               .search(searchQuery, 10, {
                 category: targetCategory,
                 ...(range && { occurredAfter: range.after, occurredBefore: range.before }),
@@ -194,7 +217,7 @@ export async function POST(req: NextRequest) {
                 r.length === 0 && range
                   ? vectorStore.search(searchQuery, 10, { category: targetCategory })
                   : r,
-              );
+              ));
           }
 
           if (targetCategory === "dynamic") {
@@ -296,6 +319,14 @@ export async function POST(req: NextRequest) {
               );
             }
             chunks.push(...kept);
+            rootSpan.set({
+              "retrieval.category": targetCategory,
+              "retrieval.found": results.length,
+              "retrieval.kept": kept.length,
+              "retrieval.context_tokens": used,
+              "retrieval.kept_ids": results.slice(0, kept.length).map((r) => r.doc.id ?? "?").join(","),
+              "retrieval.kept_scores": results.slice(0, kept.length).map((r) => r.score.toFixed(3)).join(","),
+            });
             if (mcpContent) {
               chunks.push({ id: "live", source: "live-tools", content: mcpContent });
               sources.set("live", { source: "live-tools", section: "Live data from connected apps" });
@@ -623,6 +654,13 @@ export async function POST(req: NextRequest) {
     // The answer is buffered until the grounding check passes, so the first
     // byte reaches the client only now: time-to-first-token equals the total.
     const modelUsed = describeModelUsed(answeredBy);
+    rootSpan.set({
+      "output.value": finalResponseText,
+      "chat.mode": detectedMode,
+      "chat.path": agentServers.length ? "agent" : "workflow",
+      "chat.model": modelUsed,
+      "prompt.version": prompt.version,
+    });
     logger.log(`Chat /timing: model=${modelUsed} ${timer.summary()} prompt=${prompt.version}`);
 
     // Proposes facts for review; runs after the reply and never delays it.
@@ -657,10 +695,12 @@ export async function POST(req: NextRequest) {
     return response;
   } catch (error) {
     if (isAbortError(error, signal)) {
+      rootSpan.fail("client disconnected");
       logger.log(`Chat /aborted: client disconnected after ${timer.elapsed()}ms (${timer.summary()})`);
       // 499 = client closed request; nobody reads this response.
       return new Response(null, { status: 499 });
     }
+    rootSpan.fail(error instanceof Error ? error.message : String(error));
     console.error("Error in chat route:", error);
     return new Response(
       JSON.stringify({ error: "Failed to process chat request" }),

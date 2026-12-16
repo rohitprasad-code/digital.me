@@ -73,7 +73,7 @@ export class GroqProvider implements LLMProvider {
 
     let content = response.choices[0]?.message?.content || "";
     content = content.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-    return { content, model: response.model };
+    return { content, model: response.model, usage: { input: response.usage?.prompt_tokens, output: response.usage?.completion_tokens } };
   }
 
   async *chatStream(

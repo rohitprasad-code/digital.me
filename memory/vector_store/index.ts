@@ -1,3 +1,4 @@
+import { withSpan } from "../../utils/tracing";
 import { rerank, rerankCandidates } from "../retrieval/rerank";
 import { Document, IVectorStore, VectorSearchFilter } from "./types";
 import { PostgresVectorStore } from "./provider/postgres";
@@ -92,15 +93,27 @@ export class VectorStore implements IVectorStore {
     logger.log("DB /output");
     return res;
   }
-  async search(q: string, l?: number, filter?: VectorSearchFilter) {
+  async search(q: string, l?: number, filter?: VectorSearchFilter): ReturnType<IVectorStore["search"]> {
     logger.log("DB /select");
     const limit = l ?? 3;
     const candidates = rerankCandidates(limit);
-    const results = await this.store.search(q, candidates ?? limit, filter);
+    const results = await withSpan("vector.search", { "retrieval.k": candidates ?? limit, "retrieval.category": [filter?.category ?? "all"].flat().join(",") }, async (span) => {
+      const out = await this.store.search(q, candidates ?? limit, filter);
+      span.set({
+        "retrieval.found": out.length,
+        "retrieval.ids": out.map((r) => r.doc.id ?? "?").join(","),
+        "retrieval.scores": out.map((r) => r.score.toFixed(3)).join(","),
+      });
+      return out;
+    });
     logger.log("DB /output");
     if (candidates === null || results.length === 0) return results;
     logger.log("Rerank /score");
-    const reranked = await rerank(q, results, limit);
+    const reranked = await withSpan("rerank", { "rerank.candidates": results.length, "rerank.top_k": limit, "openinference.span.kind": "RERANKER" }, async (span) => {
+      const out = await rerank(q, results, limit);
+      span.set({ "rerank.top_score": out[0]?.score, "rerank.kept_ids": out.map((r) => r.doc.id ?? "?").join(",") });
+      return out;
+    });
     logger.log("Rerank /output");
     return reranked;
   }
