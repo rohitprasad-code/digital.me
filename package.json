@@ -15,6 +15,7 @@
     "scheduler": "TS_NODE_PROJECT=tsconfig.cli.json ts-node -r tsconfig-paths/register jobs/scheduler.ts",
     "prepare": "husky",
     "eval": "tsx -r dotenv/config eval/run.ts dotenv_config_path=.env.local --set full",
+    "judge:online": "tsx -r dotenv/config jobs/online_judge.ts dotenv_config_path=.env.local",
     "eval:smoke": "tsx -r dotenv/config eval/run.ts dotenv_config_path=.env.local --set smoke"
   },
   "dependencies": {

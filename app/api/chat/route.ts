@@ -29,6 +29,8 @@ import { proposeFactsFrom } from "@/jobs/fact_review";
 import { StageTimer } from "@/utils/stage_timer";
 import { withTrace, withSpan, type Span } from "@/utils/tracing";
 import { newAnswerId, rememberAnswer } from "@/memory/feedback";
+import { recordAnswer } from "@/memory/quality";
+import { withRequestStats, type RequestStats } from "@/utils/request_stats";
 import { describeError } from "@/utils/retry";
 import { getEncoding } from "js-tiktoken";
 
@@ -71,11 +73,11 @@ export async function POST(req: NextRequest) {
   // turns can be grouped. Every step below adds itself as a child span.
   const sessionId = (req.headers.get("x-session-id") || "").slice(0, 64) || undefined;
   return withTrace("chat.request", { "session.id": sessionId, "openinference.span.kind": "CHAIN" }, (span) =>
-    handleChat(req, span),
+    withRequestStats((stats) => handleChat(req, span, stats)),
   );
 }
 
-async function handleChat(req: NextRequest, rootSpan: Span) {
+async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats) {
   // Fires when the client disconnects (Stop button, closed tab). Every model
   // call below receives it, so a cancelled request stops spending tokens.
   const signal = req.signal;
@@ -128,6 +130,8 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
     // (retrieve, then one generation call). Otherwise the agent runs with
     // only these servers' tools.
     let agentServers: string[] = [];
+    // For the quality metrics: how much retrieval found and kept.
+    const retrievalInfo = { found: 0, kept: 0, topScore: null as number | null };
 
     if (messages.length > 0) {
       const lastMessage = messages[messages.length - 1];
@@ -320,6 +324,7 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
               );
             }
             chunks.push(...kept);
+            Object.assign(retrievalInfo, { found: results.length, kept: kept.length, topScore: results[0]?.score ?? null });
             rootSpan.set({
               "retrieval.category": targetCategory,
               "retrieval.found": results.length,
@@ -427,6 +432,8 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
     const isGroqProvider = selectedProvider.toLowerCase() === "groq";
 
     let finalResponseText = "";
+    // Live tool results the agent saw, kept for the nightly judge's evidence.
+    let liveToolOutputs: string[] = [];
     let ranAgent = false;
 
     const lastUserMessage =
@@ -437,6 +444,7 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
     if (isGroqProvider && agentServers.length > 0) {
       try {
         const toolOutputs: string[] = [];
+        liveToolOutputs = toolOutputs;
         let agentResponse = await generate(() =>
           runAgentLoop(systemPrompt, conversationMessages, toolOutputs, signal, onlyGated),
         );
@@ -505,6 +513,7 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
         try {
           const llmProvider = getLLMProvider(selectedProvider);
           const toolOutputs: string[] = [];
+          liveToolOutputs = toolOutputs;
           let agentResponse = await generate(() =>
             runJsonAgentLoop(llmProvider, systemPrompt, conversationMessages, undefined, toolOutputs, signal),
           );
@@ -667,6 +676,23 @@ async function handleChat(req: NextRequest, rootSpan: Span) {
     // Feedback names this id; the server keeps the question and answer for it.
     const traceId = rootSpan.traceId || newAnswerId();
     rememberAnswer(traceId, { question: lastUserMessage, answer: finalResponseText, model: modelUsed });
+    recordAnswer({
+      traceId,
+      latencyMs: timer.elapsed(),
+      model: modelUsed,
+      path: agentServers.length ? "agent" : "workflow",
+      mode: detectedMode,
+      inputTokens: stats.inputTokens,
+      outputTokens: stats.outputTokens,
+      llmCalls: stats.llmCalls,
+      grounding: stats.grounding[0] ?? "NONE",
+      retrievalFound: retrievalInfo.found,
+      retrievalKept: retrievalInfo.kept,
+      topScore: retrievalInfo.topScore,
+      question: lastUserMessage,
+      answer: finalResponseText,
+      context: liveToolOutputs.length ? `${contextString}\n\nReal-time Tool Outputs:\n${liveToolOutputs.join("\n")}` : contextString,
+    });
 
     // Proposes facts for review; runs after the reply and never delays it.
     if (process.env.FACT_EXTRACTION !== "off") void proposeFactsFrom(fullConversation);

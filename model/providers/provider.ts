@@ -1,5 +1,6 @@
 import { withRetry, logRetry } from "../../utils/retry";
 import { withSpan } from "../../utils/tracing";
+import { addUsage } from "../../utils/request_stats";
 import {
   runWithFallback,
   streamWithFallback,
@@ -143,6 +144,7 @@ class FallbackLLMProvider implements LLMProvider {
                 log(...args);
               },
             });
+            addUsage(res.usage);
             span.set({
               "gen_ai.response.model": res.model,
               "gen_ai.usage.input_tokens": res.usage?.input,

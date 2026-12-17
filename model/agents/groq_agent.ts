@@ -25,6 +25,7 @@ import { getGroqClient, reasoningEffortFor } from "../providers/groq/model_selec
 import { withDailyFallback } from "../providers/groq/client";
 import { recordModelUsed } from "../providers/fallback";
 import { withSpan } from "../../utils/tracing";
+import { addUsage } from "../../utils/request_stats";
 
 import {
   loopLimits,
@@ -94,6 +95,7 @@ export async function runAgentLoop(
             ),
           { signal, onRetry: logRetry("groq agent") },
         );
+        addUsage({ input: res.usage?.prompt_tokens, output: res.usage?.completion_tokens });
         span.set({
           "gen_ai.response.model": res.model,
           "gen_ai.usage.input_tokens": res.usage?.prompt_tokens,

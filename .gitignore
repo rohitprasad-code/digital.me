@@ -64,6 +64,7 @@ memory/**/*.txt
 
 # personal learning notes
 docs/learning-log.md
+docs/learning-log-images/
 eval-report.md
 eval/results/.embed_cache/
 
