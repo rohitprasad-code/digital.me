@@ -133,7 +133,7 @@ Then start the app and open **Settings**:
 
 Set `ADMIN_TOKEN` in `.env` before you expose the app beyond your own machine; Settings and other admin actions require it.
 
-Each memory chunk is `public`, `recruiter` or `private`, set from its source (Strava activities, notes and presence data are private; the resume and public repos are public) and shown in the Memory tab. Visitors are answered only from public chunks. Set `RECRUITER_KEY` and share a link with `?key=…` to give someone recruiter access; `ADMIN_TOKEN` gives you everything. The mode picker changes the tone of answers, never what can be retrieved.
+Each memory chunk is `public`, `recruiter` or `private`, set from its source (Strava activities, notes and presence data are private; the resume and public repos are public) and shown in the Memory tab. Visitors are answered only from public chunks. Set `RECRUITER_KEY` and share a link with `?key=…` to give someone recruiter access; `ADMIN_TOKEN` gives you everything. The mode picker changes the tone of answers, never what can be retrieved. Every answer passes an output filter: secrets are removed for everyone, and emails, phone numbers, exact coordinates and anything in `workspace/privacy.json` (`{"blocklist": ["home address", "a name"]}`, plus your profile's phone and email) are removed for anyone but you.
 
 Uploaded documents go to `workspace/knowledge/`, which is never served by URL. Older installs kept them in `public/documents/`: ingest still reads that folder, but the app no longer serves it publicly. Move those files into Settings > Knowledge when convenient.
 

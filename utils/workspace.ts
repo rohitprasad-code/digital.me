@@ -244,3 +244,20 @@ export function safeKnowledgePath(relative: string): string {
   if (full !== base && !full.startsWith(base + path.sep)) throw new Error("Path is outside the knowledge folder");
   return full;
 }
+
+// ---- Privacy ---------------------------------------------------------------
+
+/**
+ * Facts that must never appear in an answer to anyone but the owner: a home
+ * address, a private phone number, names of people who asked not to be
+ * mentioned. The profile's email and phone are always included.
+ */
+export interface PrivacyFile {
+  blocklist: string[];
+}
+
+export function getPrivacyFile(): PrivacyFile {
+  const file = readJsonFile<Partial<PrivacyFile>>(workspacePath("privacy.json"));
+  const list = Array.isArray(file?.blocklist) ? file.blocklist : [];
+  return { blocklist: list.filter((s): s is string => typeof s === "string" && s.trim().length >= 3) };
+}

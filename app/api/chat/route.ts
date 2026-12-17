@@ -34,6 +34,7 @@ import { withRequestStats, type RequestStats } from "@/utils/request_stats";
 import { describeError } from "@/utils/retry";
 import { viewerOf } from "@/utils/viewer";
 import { canSee, serverVisibility } from "@/memory/visibility";
+import { filterOutput } from "@/model/middleware/output_filter";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -669,6 +670,19 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     if (citations.invalid.length) logger.log(`Chat /citations: removed invented ${citations.invalid.join(", ")}`);
     if (citations.uncited.length) logger.log(`Chat /citations: ${citations.uncited.length} sentence(s) without a citation`);
     const citedSources = citations.cited.map((id) => ({ id, ...sources.get(id)! }));
+
+    // Last check before anyone sees it: no secrets for anyone, and no contact
+    // details or blocklisted private facts for anyone but the owner.
+    const filtered = withSpan("output.filter", { "chat.viewer": viewer }, async (span) => {
+      const r = filterOutput(finalResponseText, viewer);
+      span.set({ "filter.hits": JSON.stringify(r.hits) });
+      return r;
+    });
+    const { text: safeText, hits: filterHits } = await filtered;
+    if (Object.keys(filterHits).length) {
+      logger.log(`Chat /output_filter: viewer=${viewer} removed ${Object.entries(filterHits).map(([k, n]) => `${k}×${n}`).join(", ")}`);
+      finalResponseText = safeText;
+    }
 
     logger.log(
       `Chat /output: "${finalResponseText.substring(0, 100).replace(/\n/g, " ")}${finalResponseText.length > 100 ? "..." : ""}"`,
