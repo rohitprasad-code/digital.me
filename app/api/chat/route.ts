@@ -35,6 +35,7 @@ import { describeError } from "@/utils/retry";
 import { viewerOf } from "@/utils/viewer";
 import { canSee, serverVisibility } from "@/memory/visibility";
 import { filterOutput } from "@/model/middleware/output_filter";
+import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -121,6 +122,23 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     const serverAllowed = (name: string) => canSee(viewer, serverVisibility(name, mcpConfigs[name]));
     const toolAllowed = (tool: string) =>
       Object.keys(mcpConfigs).some((server) => toolBelongsTo(tool, [server]) && serverAllowed(server));
+
+    // Optional moderation of the newest message (MODERATION=public|on).
+    const newest = messages?.[messages.length - 1];
+    if (newest?.role === "user" && typeof newest.content === "string" && shouldModerate(viewer)) {
+      const verdict = await withSpan("moderation.input", { "moderation.model": MODERATION_MODEL }, async (span) => {
+        const r = await moderateInput(newest.content);
+        span.set({ "moderation.flagged": r.flagged, "moderation.categories": r.categories.join(","), "moderation.ms": r.ms, ...(r.error && { "moderation.error": r.error }) });
+        return r;
+      });
+      if (verdict.error) logger.warn(`Chat /moderation: check failed after ${verdict.ms}ms (${verdict.error}), message let through`);
+      if (verdict.flagged) {
+        logger.log(`Chat /moderation: blocked viewer=${viewer} ${describeCategories(verdict.categories)} in ${verdict.ms}ms`);
+        return new Response(replyFor(verdict.categories), {
+          headers: { "Content-Type": "text/plain; charset=utf-8", "X-Model": "moderation", "X-Moderation": verdict.categories.join(",") },
+        });
+      }
+    }
 
     // Validate mode if provided
     if (mode && !isValidMode(mode)) {
