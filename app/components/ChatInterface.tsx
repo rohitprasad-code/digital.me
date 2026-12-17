@@ -18,6 +18,7 @@ import { PaperPlaneIcon, StopIcon } from "@radix-ui/react-icons";
 import { Mode } from "./ContextSelector";
 import { useModes } from "./useModes";
 import { stripCitations } from "@/model/middleware/citations";
+import { viewerHeaders } from "./admin_fetch";
 
 type Message = {
   role: "user" | "assistant" | "system";
@@ -154,6 +155,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        ...viewerHeaders(),
       };
       if (passcode) {
         headers["x-auth-passcode"] = passcode;

@@ -8,11 +8,16 @@ export interface VectorSearchFilter {
   occurredAfter?: Date | string;
   /** Only documents whose occurredAt is on or before this time. */
   occurredBefore?: Date | string;
+  /**
+   * Who is asking; only chunks they may see are returned (see memory/visibility).
+   * Left out means "public": a caller that forgets gets the least, not the most.
+   */
+  viewer?: "public" | "recruiter" | "owner";
   [key: string]: unknown;
 }
 
 /** Filter keys with their own meaning; every other key is a metadata equality match. */
-export const RESERVED_FILTER_KEYS = new Set(["category", "excludeCategory", "occurredAfter", "occurredBefore"]);
+export const RESERVED_FILTER_KEYS = new Set(["category", "excludeCategory", "occurredAfter", "occurredBefore", "viewer"]);
 
 /** The filter's time range as ISO strings (null = open end). Throws on an invalid date. */
 export function occurredRange(filter?: VectorSearchFilter): { after: string | null; before: string | null } {

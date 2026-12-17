@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { isAdminRequest } from "@/utils/admin_auth";
 import { initializeMcpTools, allToolDefinitions, TOOL_MAP, isInitialized, mcpManager } from "@/model/registry/tools";
 import { logger } from "@/utils/logger";
 import { enabledMcpServers } from "@/utils/workspace";
@@ -55,7 +56,11 @@ export async function GET() {
   }
 }
 
+// Runs any tool directly (Strava, presence, smart home), so owner only.
 export async function POST(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return new Response(JSON.stringify({ error: "Owner only" }), { status: 403, headers: { "Content-Type": "application/json" } });
+  }
   try {
     if (!isInitialized) {
       await initializeMcpTools();

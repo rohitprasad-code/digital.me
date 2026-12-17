@@ -7,6 +7,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { VectorStore } from "../memory/vector_store";
 import { matchesGold, type GoldChunk } from "./gold";
 
+// Evals measure retrieval over all of memory, as the owner sees it.
+const OWNER = { viewer: "owner" as const };
+
 interface Question {
   id: string;
   question: string;
@@ -32,7 +35,7 @@ async function main() {
   const store = new VectorStore();
   const lines: string[] = [];
   for (const q of questions) {
-    const results = await store.search(q.question, top);
+    const results = await store.search(q.question, top, OWNER);
     lines.push(`## ${q.id} [${q.category}] ${q.question}`);
     results.forEach(({ doc, score }, i) => {
       const source = String(doc.metadata.source ?? "?");

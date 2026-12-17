@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Flex, Text, Box, Button, Heading, Badge, Card } from "@radix-ui/themes";
 import { PlayIcon } from "@radix-ui/react-icons";
+import { adminRequest } from "./admin_fetch";
 
 interface McpPropertySchema {
   type?: string;
@@ -96,13 +97,12 @@ export function McpTestPanel() {
         return;
       }
 
-      const response = await fetch("/api/mcp", {
+      const response = await adminRequest("/api/mcp", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        json: {
           toolName: selectedToolName,
           arguments: parsedArgs,
-        }),
+        },
       });
       const resData = await response.json();
       setOutput(resData);

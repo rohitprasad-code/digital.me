@@ -32,3 +32,22 @@ export async function adminRequest(
 export function adminFetch(url: string, body?: unknown): Promise<Response> {
   return adminRequest(url, { method: "POST", json: body ?? {} });
 }
+
+const VIEWER_KEY = "digitalme_viewer_key";
+
+/**
+ * Credentials that decide what memory a request may see: the admin token
+ * (owner) and a recruiter key. A link with ?key=… stores the key once.
+ * Without either, the server treats the visitor as public.
+ */
+export function viewerHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const fromUrl = new URLSearchParams(window.location.search).get("key");
+  if (fromUrl) localStorage.setItem(VIEWER_KEY, fromUrl);
+  const headers: Record<string, string> = {};
+  const admin = localStorage.getItem(ADMIN_TOKEN_KEY);
+  const key = localStorage.getItem(VIEWER_KEY);
+  if (admin) headers["x-admin-token"] = admin;
+  if (key) headers["x-viewer-key"] = key;
+  return headers;
+}

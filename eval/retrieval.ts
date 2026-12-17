@@ -11,6 +11,9 @@ import { rewriteStandalone, type Turn } from "../memory/retrieval/rewrite";
 import { matchesGold, type GoldChunk } from "./gold";
 import { mean, precisionAt, recallAt, reciprocalRank } from "./metrics";
 
+// Evals measure retrieval over all of memory, as the owner sees it.
+const OWNER = { viewer: "owner" as const };
+
 interface Question {
   id: string;
   question: string;
@@ -65,7 +68,7 @@ async function main() {
   const rows: Row[] = [];
   for (const q of scored) {
     const gold = q.gold_chunks!;
-    const results = await store.search(await searchQuery(q), K);
+    const results = await store.search(await searchQuery(q), K, OWNER);
     const hits = results.map(({ doc }) => gold.flatMap((g, gi) => (matchesGold(doc, g) ? [gi] : [])));
     const firstHit = hits.findIndex((h) => h.length > 0);
     rows.push({

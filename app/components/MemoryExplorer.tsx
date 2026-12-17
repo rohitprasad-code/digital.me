@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Card, Flex, Text, Box, TextField, Table, Badge, Button } from "@radix-ui/themes";
 import { MagnifyingGlassIcon, ReloadIcon } from "@radix-ui/react-icons";
 import { PendingFacts } from "./PendingFacts";
+import { viewerHeaders } from "./admin_fetch";
 
 interface MemoryDoc {
   id: string;
@@ -28,7 +29,7 @@ export function MemoryExplorer() {
   // and loading already starts true.
   const fetchDocuments = async () => {
     try {
-      const res = await fetch("/api/documents");
+      const res = await fetch("/api/documents", { headers: viewerHeaders() });
       const data = await res.json();
       if (data.documents) {
         setDocuments(data.documents);
@@ -50,7 +51,7 @@ export function MemoryExplorer() {
     // state from the async callback.
     (async () => {
       try {
-        const res = await fetch("/api/documents");
+        const res = await fetch("/api/documents", { headers: viewerHeaders() });
         const data = await res.json();
         if (data.documents) setDocuments(data.documents);
       } catch (err) {
@@ -165,9 +166,15 @@ export function MemoryExplorer() {
                 {filteredDocs.map((doc) => (
                   <Table.Row key={doc.id}>
                     <Table.RowHeaderCell>
-                      <Badge color={getCategoryColor(doc.metadata?.category)}>
-                        {doc.metadata?.category || "Unknown"}
-                      </Badge>
+                      <Flex direction="column" gap="1" align="start">
+                        <Badge color={getCategoryColor(doc.metadata?.category)}>
+                          {doc.metadata?.category || "Unknown"}
+                        </Badge>
+                        {/* Who can be answered from this chunk: public, recruiter or private. */}
+                        <Badge variant="outline" color={doc.metadata?.visibility === "private" ? "red" : doc.metadata?.visibility === "recruiter" ? "amber" : "green"}>
+                          {String(doc.metadata?.visibility ?? "private")}
+                        </Badge>
+                      </Flex>
                     </Table.RowHeaderCell>
                     <Table.Cell>
                       <Text

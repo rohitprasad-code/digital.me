@@ -10,6 +10,9 @@ import { z } from "zod";
 import { chatJson } from "../model/structured";
 import { getSingleProvider, type LLMProvider } from "../model/providers/provider";
 
+// Evals measure retrieval over all of memory, as the owner sees it.
+const OWNER = { viewer: "owner" as const };
+
 export const Verdict = z.object({
   reason: z.string().min(1),
   correct: z.boolean(),
@@ -75,7 +78,7 @@ async function main() {
     const q = questions.get(a.id);
     let v;
     try {
-      const chunks = await store.search(q.question, 10);
+      const chunks = await store.search(q.question, 10, OWNER);
       const evidence = `<profile>${profile}</profile>\n` + chunks.map((c) => `<chunk>${c.doc.content}</chunk>`).join("\n");
       v = await judge(provider, { question: q.question, goldAnswer: q.gold_answer, answer: a.answer, evidence });
     } catch (e) {

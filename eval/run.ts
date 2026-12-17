@@ -17,6 +17,9 @@ import { matchesGold, type GoldChunk } from "./gold";
 import { mean, recallAt } from "./metrics";
 import { judge } from "./judge";
 
+// Evals measure retrieval over all of memory, as the owner sees it.
+const OWNER = { viewer: "owner" as const };
+
 export const MAX_DROP = 0.05;
 /** Above this share of unanswered questions the run is inconclusive, not scored. */
 export const MAX_UNANSWERED = 0.1;
@@ -152,7 +155,7 @@ async function main() {
   const citeGold: number[] = [];
   let uncited = 0;
   for (const q of questions) {
-    const results = await store.search(q.question, 10);
+    const results = await store.search(q.question, 10, OWNER);
     if (q.gold_chunks?.length) {
       const gold = q.gold_chunks;
       const hits = results.map(({ doc }) => gold.flatMap((g, gi) => (matchesGold(doc, g) ? [gi] : [])));

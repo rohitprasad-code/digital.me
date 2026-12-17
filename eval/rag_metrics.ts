@@ -17,6 +17,9 @@ import { chatJson } from "../model/structured";
 import { getSingleProvider, type LLMProvider } from "../model/providers/provider";
 import { mean } from "./metrics";
 
+// Evals measure retrieval over all of memory, as the owner sees it.
+const OWNER = { viewer: "owner" as const };
+
 export const RagVerdict = z.object({
   reason: z.string().min(1),
   relevant_chunks: z.array(z.number().int()),
@@ -96,7 +99,7 @@ async function main() {
     let v;
     let chunks: string[] = [];
     try {
-      chunks = (await store.search(q.question, 10)).map((c) => c.doc.content);
+      chunks = (await store.search(q.question, 10, OWNER)).map((c) => c.doc.content);
       v = await assess(provider, { question: q.question, goldAnswer: q.gold_answer, answer: a.answer, chunks });
     } catch (e) {
       v = { ok: false as const, error: String(e).slice(0, 200) };

@@ -18,6 +18,7 @@ import {
   CodeIcon,
 } from "@radix-ui/react-icons";
 import ReactMarkdown from "react-markdown";
+import { adminRequest } from "./admin_fetch";
 
 export function WeeklyReport() {
   const [reportData, setReportData] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export function WeeklyReport() {
     setLoading(true);
     setOpen(true);
     try {
-      const res = await fetch("/api/report");
+      const res = await adminRequest("/api/report");
       if (!res.ok) throw new Error("No report");
       const data = await res.json();
       setReportData(data.content);
@@ -47,7 +48,7 @@ export function WeeklyReport() {
     setLoading(true);
     setOpen(true);
     try {
-      const res = await fetch("/api/report", { method: "POST" });
+      const res = await adminRequest("/api/report", { method: "POST" });
       if (!res.ok) throw new Error("Failed to sync");
       const data = await res.json();
       setReportData(data.content);
