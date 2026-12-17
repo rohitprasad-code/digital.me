@@ -1,3 +1,5 @@
+import { inspectValue, summarizeFindings } from "../../utils/untrusted";
+import { logger } from "../../utils/logger";
 import { LLMProvider, ChatMessage } from "../providers/provider";
 import { registry } from "../registry/unified";
 import { z } from "zod";
@@ -97,7 +99,9 @@ When you have the final answer, output it directly without using the JSON block.
     messages.push({ role: "assistant", content });
 
     try {
-      const result = await tool.execute(toolCall.arguments);
+      const inspected = inspectValue(await tool.execute(toolCall.arguments));
+      if (inspected.findings.length) logger.log(`MCP /untrusted: ${toolCall.tool}: ${summarizeFindings(inspected.findings)}`);
+      const result = inspected.value;
       if (toolOutputs) {
         toolOutputs.push(`Tool "${toolCall.tool}" called with arguments ${JSON.stringify(toolCall.arguments)} returned: ${JSON.stringify(result)}`);
       }
