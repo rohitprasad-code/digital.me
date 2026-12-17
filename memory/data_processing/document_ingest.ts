@@ -4,6 +4,7 @@ import type { EmbeddingPipeline } from "../../jobs/embedding_pipeline";
 import { getLLMProvider, type LLMProvider } from "../../model/providers/provider";
 import { chatJson } from "../../model/structured";
 import { log } from "../../utils/logger";
+import { contactEntries, stripEntries } from "../../model/middleware/output_filter";
 import { processDocument } from "./index";
 
 export type IngestOutcome = "unchanged" | "stored" | "partial";
@@ -105,6 +106,9 @@ export async function ingestDocument(
   pipeline: EmbeddingPipeline,
   provider: LLMProvider = getLLMProvider(),
 ): Promise<IngestOutcome> {
+  // Remove the owner's contact details before hashing and extraction, so the
+  // extraction model never sees them and no stored chunk can hold them.
+  text = stripEntries(text, contactEntries()).text;
   const fileHash = fileHashOf(text);
   if (await pipeline.isSourceCurrent(filename, fileHash)) {
     log.info(`${filename}: unchanged, skipped`);

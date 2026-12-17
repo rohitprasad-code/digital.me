@@ -74,3 +74,11 @@ describe("redact personal option", () => {
     expect(redact(`a@b.co ${KEY}`)).toBe("[EMAIL] [REDACTED]");
   });
 });
+
+describe("stripEntries", () => {
+  it("removes contact details from text before it is stored", async () => {
+    const { stripEntries } = await import("../model/middleware/output_filter");
+    const r = stripEntries('Profile: {"name":"A","email":"a.b@example.com","phone":"+91 98765 43210"}', ["a.b@example.com", "+91 98765 43210"]);
+    expect(r).toEqual({ text: `Profile: {"name":"A","email":"${PRIVATE}","phone":"${PRIVATE}"}`, removed: 2 });
+  });
+});
