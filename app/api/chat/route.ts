@@ -35,6 +35,7 @@ import { describeError } from "@/utils/retry";
 import { viewerOf } from "@/utils/viewer";
 import { canSee, serverVisibility } from "@/memory/visibility";
 import { filterOutput } from "@/model/middleware/output_filter";
+import { checkInputLimits } from "@/model/middleware/input_limits";
 import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
 import { getEncoding } from "js-tiktoken";
 
@@ -113,6 +114,17 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     }
 
     const { messages, mode, provider } = await req.json();
+
+    // Size limits first, before anything is embedded or sent to a model.
+    const limit = checkInputLimits(messages);
+    if (!limit.ok) {
+      rootSpan.set({ "chat.rejected": limit.reason });
+      logger.log(`Chat /limits: rejected ${limit.reason}`);
+      return new Response(JSON.stringify({ error: limit.message, reason: limit.reason }), {
+        status: 413,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
 
     // Who is asking decides what can be retrieved. It comes from credentials,
     // never from the mode picker or the router's persona guess.
