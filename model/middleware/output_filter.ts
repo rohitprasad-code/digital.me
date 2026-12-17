@@ -45,10 +45,25 @@ export function blocklistPattern(entry: string): RegExp | null {
   return new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[\\s,.-]+")}(?![\\p{L}\\p{N}])`, "giu");
 }
 
-function privateEntries(): string[] {
+/** The owner's own contact details from the profile: never stored in memory, never shown to visitors. */
+export function contactEntries(): string[] {
   const p = (getProfile().profile ?? {}) as Record<string, unknown>;
-  const fromProfile = ["phone", "email", "address", "home_address"].map((k) => p[k]).filter((v): v is string => typeof v === "string");
-  return [...fromProfile, ...getPrivacyFile().blocklist];
+  return ["phone", "email", "address", "home_address"].map((k) => p[k]).filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+}
+
+/** Replaces each of `entries` in `text` with [private]; returns how many were replaced. */
+export function stripEntries(text: string, entries: string[]): { text: string; removed: number } {
+  let removed = 0;
+  let out = text;
+  for (const entry of entries) {
+    const re = blocklistPattern(entry);
+    if (re) out = out.replace(re, () => (removed++, PRIVATE));
+  }
+  return { text: out, removed };
+}
+
+function privateEntries(): string[] {
+  return [...contactEntries(), ...getPrivacyFile().blocklist];
 }
 
 const count = (text: string, tag: string) => text.split(tag).length - 1;

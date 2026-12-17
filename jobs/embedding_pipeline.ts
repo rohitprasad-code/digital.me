@@ -5,13 +5,21 @@ import { log } from "../utils/logger";
 import { withContext } from "../memory/data_processing/context_line";
 import { inspectUntrusted, summarizeFindings } from "../utils/untrusted";
 import { visibilityOf } from "../memory/visibility";
+import { contactEntries, stripEntries } from "../model/middleware/output_filter";
 
 /**
- * Removes invisible characters and hidden HTML from text before it is
- * embedded, and flags instruction-like text without changing it. Every
+ * Removes the owner's contact details, invisible characters and hidden HTML
+ * from text before it is embedded, and flags instruction-like text without changing it. Every
  * finding is logged and kept on the chunk as `_untrusted`.
  */
 function cleanForIngest(content: string, metadata: Record<string, unknown>) {
+  // The owner's phone, email and address never go into memory: a chunk can be
+  // retrieved for a visitor, and the model can be talked into copying it.
+  const contact = stripEntries(content, contactEntries());
+  if (contact.removed) {
+    log.log(`Ingest /contact: removed ${contact.removed} contact detail(s) from ${String(metadata.source ?? metadata.type ?? "unknown")}`);
+    content = contact.text;
+  }
   const { text, findings } = inspectUntrusted(content);
   if (findings.length === 0) return { content, metadata };
   const where = String(metadata.source ?? metadata.title ?? metadata.type ?? "unknown");
