@@ -197,6 +197,12 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
         return;
       }
 
+      if (response.status === 413) {
+        const { error } = await response.json().catch(() => ({ error: "That message is too long." }));
+        setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ ${error}`, uiOnly: true }]);
+        return;
+      }
+
       if (!response.ok) throw new Error("Failed to fetch");
       const reader = response.body?.getReader();
       if (!reader) throw new Error("No reader");
