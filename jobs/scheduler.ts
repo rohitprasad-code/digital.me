@@ -53,4 +53,16 @@ cron.schedule("50 23 * * 0", () => {
   );
 });
 
+// Job 3: grade 20 random answers from the day (online evaluation), 11:40 PM
+cron.schedule("40 23 * * *", () => {
+  log.info("Cron job triggered: Judging a sample of today's answers...");
+  exec("npm run judge:online", { cwd: process.cwd() }, (error, stdout) => {
+    if (error) {
+      log.error("Cron online judge failed", error.message);
+      return;
+    }
+    log.info("Cron online judge completed.", stdout.trim().split("\n").pop());
+  });
+});
+
 log.info("Scheduler is running. Waiting for jobs...");

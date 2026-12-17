@@ -9,9 +9,10 @@ import { McpTestPanel } from "./components/McpTestPanel";
 import { WeeklyReport } from "./components/WeeklyReport";
 import { MemoryExplorer } from "./components/MemoryExplorer";
 import { HallucinationLogs } from "./components/HallucinationLogs";
+import { QualityDashboard } from "./components/QualityDashboard";
 import { SettingsPanel } from "./components/settings/SettingsPanel";
 
-type Tab = "chat" | "memory" | "playground" | "logs" | "settings";
+type Tab = "chat" | "memory" | "playground" | "logs" | "quality" | "settings";
 
 import { GearIcon, BellIcon } from "@radix-ui/react-icons";
 import Image from "next/image";
@@ -165,6 +166,7 @@ export default function Dashboard() {
               <SegmentedControl.Item value="memory">🔍 Memory</SegmentedControl.Item>
               <SegmentedControl.Item value="playground">🔧 Playground</SegmentedControl.Item>
               <SegmentedControl.Item value="logs">⚠️ Logs</SegmentedControl.Item>
+              <SegmentedControl.Item value="quality">📈 Quality</SegmentedControl.Item>
               <SegmentedControl.Item value="settings">⚙️ Settings</SegmentedControl.Item>
             </SegmentedControl.Root>
 
@@ -207,6 +209,11 @@ export default function Dashboard() {
             <Box style={{ display: activeTab === "logs" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
               <HallucinationLogs />
             </Box>
+            {activeTab === "quality" && (
+              <Box style={{ display: "flex", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
+                <QualityDashboard />
+              </Box>
+            )}
             {activeTab === "settings" && (
               <Box style={{ display: "flex", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
                 <SettingsPanel />

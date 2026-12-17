@@ -1,3 +1,4 @@
+import { noteGrounding } from "../../utils/request_stats";
 import { withSpan } from "../../utils/tracing";
 import { getLLMProvider, isAbortError } from "../providers/provider";
 
@@ -61,6 +62,7 @@ export function verifyGrounding(
 ): Promise<GroundingVerdict> {
   return withSpan("grounding.check", { "openinference.span.kind": "EVALUATOR", "grounding.provider": providerName ?? "default" }, async (span) => {
     const verdict = await checkGrounding(context, response, providerName, question, signal);
+    noteGrounding(verdict.unchecked ? "UNCHECKED" : verdict.safe ? "SAFE" : "UNSAFE");
     span.set({
       "grounding.verdict": verdict.unchecked ? "UNCHECKED" : verdict.safe ? "SAFE" : "UNSAFE",
       "grounding.feedback": verdict.feedback,

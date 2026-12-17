@@ -3,6 +3,7 @@ import { z } from "zod";
 import { VectorStore } from "@/memory/vector_store";
 import { allowFeedback, findAnswer, thumbsDownNote } from "@/memory/feedback";
 import { annotateTrace } from "@/utils/tracing";
+import { recordFeedback } from "@/memory/quality";
 import { logger } from "@/utils/logger";
 
 const vectorStore = new VectorStore();
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
   if (record.rating) return json({ ok: true, alreadyRated: record.rating });
   record.rating = rating;
 
+  recordFeedback(traceId, rating);
   const scored = await annotateTrace(traceId, "user_feedback", {
     label: rating === "up" ? "thumbs_up" : "thumbs_down",
     score: rating === "up" ? 1 : 0,
