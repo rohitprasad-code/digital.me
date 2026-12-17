@@ -6,6 +6,11 @@
         "-y",
         "@r-huijts/strava-mcp-server"
       ],
+      "passEnv": [
+        "STRAVA_ACCESS_TOKEN",
+        "STRAVA_REFRESH_TOKEN",
+        "STRAVA_CLIENT_SECRET"
+      ],
       "env": {
         "STRAVA_CLIENT_ID": "199188"
       },
@@ -51,6 +56,9 @@
       "args": [
         "-y",
         "@modelcontextprotocol/server-github"
+      ],
+      "passEnv": [
+        "GITHUB_PERSONAL_ACCESS_TOKEN"
       ],
       "env": {},
       "allowedTools": [
@@ -117,6 +125,11 @@
       "args": [
         "-y",
         "@rp-x/web-mcp-server"
+      ],
+      "passEnv": [
+        "BRAVE_API_KEY",
+        "GOOGLE_API_KEY",
+        "GOOGLE_CX"
       ],
       "env": {},
       "allowedTools": [

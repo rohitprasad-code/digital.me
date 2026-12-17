@@ -105,6 +105,8 @@ export const McpFileSchema = z
             command: z.string().optional(),
             args: z.array(z.string()).optional(),
             env: z.record(z.string(), z.string()).optional(),
+            passEnv: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "passEnv: variable names only")).optional(),
+            inheritEnv: z.boolean().optional(),
             url: z.string().url().optional(),
             disabled: z.boolean().optional(),
           })

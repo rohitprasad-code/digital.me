@@ -17,12 +17,34 @@ export interface ServerConfig {
   command: string;
   args: string[];
   env?: Record<string, string>;
+  /** Names of the app's environment variables this server may read (its tokens). */
+  passEnv?: string[];
+  /** Pass the app's whole environment. Only for a server you fully trust. */
+  inheritEnv?: boolean;
   allowedTools?: string[];
   ingest?: IngestTask[];
   /** false skips syncing the server's resources when its ingest tasks cover the same data. */
   ingestResources?: boolean;
   /** Per-tool description, schema and output overrides (see model/registry/tool_overrides.ts). */
   toolOverrides?: Record<string, import("../model/registry/tool_overrides").ToolOverride>;
+}
+
+/** Variables every process needs to start (find binaries, a home and temp dir, a locale). */
+export const BASE_ENV = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR", "TERM", "SystemRoot", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "TEMP", "TMP"];
+
+/**
+ * The environment a server process starts with: BASE_ENV, then the names in
+ * `passEnv` copied from the app's environment, then the literal `env` values.
+ * `inheritEnv: true` passes everything, for a server you fully trust.
+ */
+export function serverEnv(config: Pick<ServerConfig, "env" | "passEnv" | "inheritEnv">, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const names = config.inheritEnv ? Object.keys(source) : [...BASE_ENV, ...(config.passEnv ?? [])];
+  const env: Record<string, string> = {};
+  for (const name of names) {
+    const value = source[name];
+    if (value !== undefined) env[name] = value;
+  }
+  return { ...env, ...(config.env ?? {}) };
 }
 
 export interface McpConfig {
@@ -82,16 +104,9 @@ export class McpClientManager {
     try {
       log.info(`MCP /connecting: ${serverName}`);
       
-      // Merge process.env with specific server environment variables
-      const env: Record<string, string> = {};
-      for (const [key, value] of Object.entries({
-        ...process.env,
-        ...(serverConfig.env || {}),
-      })) {
-        if (value !== undefined) {
-          env[key] = value;
-        }
-      }
+      // Each server gets a minimal environment plus only the variables it
+      // names, never the app's own keys (LLM keys, DATABASE_URL, ADMIN_TOKEN).
+      const env = serverEnv(serverConfig);
 
       const transport = new StdioClientTransport({
         command: serverConfig.command,
