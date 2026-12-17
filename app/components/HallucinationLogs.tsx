@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card, Flex, Text, Box, Badge, Button, Separator, TextArea } from "@radix-ui/themes";
 import { ReloadIcon, CheckCircledIcon, ExclamationTriangleIcon } from "@radix-ui/react-icons";
-import { adminFetch } from "./admin_fetch";
+import { adminFetch, adminRequest } from "./admin_fetch";
 
 interface HallucinationLog {
   id: string;
@@ -43,7 +43,7 @@ export function HallucinationLogs() {
   const fetchLogs = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/hallucinations");
+      const res = await adminRequest("/api/hallucinations");
       const data = await res.json();
       if (data.logs) {
         setLogs(data.logs);

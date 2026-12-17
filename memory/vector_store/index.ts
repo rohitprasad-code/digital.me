@@ -6,6 +6,10 @@ import { PostgresVectorStore } from "./provider/postgres";
 import { JsonVectorStore } from "./provider/json";
 import { QdrantVectorStore } from "./provider/qdrant";
 import { logger } from "../../utils/logger";
+import { canSee, visibilityOf, type Viewer } from "../visibility";
+
+/** Most candidates fetched while looking past chunks the viewer can't see. */
+const MAX_VISIBILITY_FETCH = 320;
 
 export * from "./types";
 
@@ -98,9 +102,27 @@ export class VectorStore implements IVectorStore {
     logger.log("DB /select");
     const limit = l ?? 3;
     const candidates = rerankCandidates(limit);
-    const results = await withSpan("vector.search", { "retrieval.k": candidates ?? limit, "retrieval.category": [filter?.category ?? "all"].flat().join(",") }, async (span) => {
-      const out = await this.store.search(q, candidates ?? limit, filter);
+    const viewer: Viewer = filter?.viewer ?? "public";
+    const { viewer: _viewer, ...storeFilter } = filter ?? {};
+    void _viewer;
+    const want = candidates ?? limit;
+    const results = await withSpan("vector.search", { "retrieval.k": want, "retrieval.category": [filter?.category ?? "all"].flat().join(","), "retrieval.viewer": viewer }, async (span) => {
+      // Filter exactly by visibility here, so every backend enforces the same
+      // rule. When hidden chunks crowd the top results, fetch more rather than
+      // return fewer.
+      let fetchN = want;
+      let out: Awaited<ReturnType<IVectorStore["search"]>> = [];
+      let hidden = 0;
+      for (;;) {
+        const raw = await this.store.search(q, fetchN, storeFilter);
+        out = raw.filter((r) => canSee(viewer, visibilityOf(r.doc.metadata ?? {})));
+        hidden = raw.length - out.length;
+        if (out.length >= want || raw.length < fetchN || fetchN >= MAX_VISIBILITY_FETCH) break;
+        fetchN = Math.min(fetchN * 4, MAX_VISIBILITY_FETCH);
+      }
+      out = out.slice(0, want);
       span.set({
+        "retrieval.hidden": hidden,
         "retrieval.found": out.length,
         "retrieval.ids": out.map((r) => r.doc.id ?? "?").join(","),
         "retrieval.scores": out.map((r) => r.score.toFixed(3)).join(","),

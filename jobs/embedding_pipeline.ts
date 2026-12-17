@@ -4,6 +4,7 @@ import { embeddingModelId, getEmbeddingProvider } from "../model/providers/embed
 import { log } from "../utils/logger";
 import { withContext } from "../memory/data_processing/context_line";
 import { inspectUntrusted, summarizeFindings } from "../utils/untrusted";
+import { visibilityOf } from "../memory/visibility";
 
 /**
  * Removes invisible characters and hidden HTML from text before it is
@@ -84,6 +85,8 @@ export class EmbeddingPipeline {
       ...metadata,
       _contentHash: contentHash,
       _embeddedBy: this.currentProvider,
+      // Stored for reading; not part of the hash, so adding it re-embeds nothing.
+      visibility: visibilityOf(metadata),
     };
 
     // Check if we already have this exact document embedded by the current provider
@@ -164,6 +167,8 @@ export class EmbeddingPipeline {
         ...item.metadata,
         _contentHash: contentHash,
         _embeddedBy: this.currentProvider,
+        // Stored for reading; not part of the hash, so adding it re-embeds nothing.
+        visibility: visibilityOf(item.metadata),
       };
 
       this.seenContentHashes.add(contentHash);

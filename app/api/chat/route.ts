@@ -32,6 +32,8 @@ import { newAnswerId, rememberAnswer } from "@/memory/feedback";
 import { recordAnswer } from "@/memory/quality";
 import { withRequestStats, type RequestStats } from "@/utils/request_stats";
 import { describeError } from "@/utils/retry";
+import { viewerOf } from "@/utils/viewer";
+import { canSee, serverVisibility } from "@/memory/visibility";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -110,6 +112,15 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
 
     const { messages, mode, provider } = await req.json();
 
+    // Who is asking decides what can be retrieved. It comes from credentials,
+    // never from the mode picker or the router's persona guess.
+    const viewer = viewerOf(req);
+    rootSpan.set({ "chat.viewer": viewer });
+    const mcpConfigs = enabledMcpServers() as Record<string, Record<string, unknown>>;
+    const serverAllowed = (name: string) => canSee(viewer, serverVisibility(name, mcpConfigs[name]));
+    const toolAllowed = (tool: string) =>
+      Object.keys(mcpConfigs).some((server) => toolBelongsTo(tool, [server]) && serverAllowed(server));
+
     // Validate mode if provided
     if (mode && !isValidMode(mode)) {
       return new Response(
@@ -160,8 +171,8 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
         let relevantServers: string[] | undefined = undefined;
         try {
           {
-            const mcpServers = enabledMcpServers();
-            relevantServers = gateServers(Object.keys(mcpServers), searchQuery);
+            // Servers with private data (Strava, presence, notes) only run for the owner.
+            relevantServers = gateServers(Object.keys(mcpConfigs).filter(serverAllowed), searchQuery);
             agentServers = relevantServers;
             logger.log(`Chat /path: ${agentServers.length ? `agent [${agentServers.join(", ")}]` : "workflow"}`);
           }
@@ -214,20 +225,21 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
             dbSearchPromise = withSpan("retrieval", { "retrieval.category": targetCategory, "retrieval.k": 10, "openinference.span.kind": "RETRIEVER", "input.value": searchQuery }, () => vectorStore
               .search(searchQuery, 10, {
                 category: targetCategory,
+                viewer,
                 ...(range && { occurredAfter: range.after, occurredBefore: range.before }),
               })
               .then((r) =>
                 // Nothing on that day: fall back to the undated search, so the
                 // model can still say what's nearby instead of seeing nothing.
                 r.length === 0 && range
-                  ? vectorStore.search(searchQuery, 10, { category: targetCategory })
+                  ? vectorStore.search(searchQuery, 10, { category: targetCategory, viewer })
                   : r,
               ));
           }
 
           if (targetCategory === "dynamic") {
             const dynamicMcpTasks: Promise<string>[] = [];
-            const registeredTools = registry.listTools();
+            const registeredTools = registry.listTools().filter((t) => toolAllowed(t.name));
 
             const stravaTool = registeredTools.find(
               (t) =>
@@ -294,6 +306,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
           if (results.length === 0 && targetCategory !== "static") {
             results = await vectorStore.search(searchQuery, 10, {
               category: "static",
+              viewer,
             });
           }
 

@@ -3,8 +3,13 @@ import fs from "fs";
 import path from "path";
 import { generateWeeklyReport } from "../../../jobs/weekly_report";
 import { ingest } from "../../../memory/ingest";
+import { isAdminRequest } from "@/utils/admin_auth";
 
+// Reports summarise private activity (Strava, commits): owner only.
 export async function GET(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: "Owner only" }, { status: 403 });
+  }
   const searchParams = req.nextUrl.searchParams;
   const dateStr = searchParams.get("date"); // YYYY-MM-DD
 
@@ -54,7 +59,10 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ content });
 }
 
-export async function POST() {
+export async function POST(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return NextResponse.json({ error: "Owner only" }, { status: 403 });
+  }
   try {
     // 1. Force sync latest MCP data into Vector Database
     await ingest();
