@@ -72,10 +72,17 @@ const RULES: Rule[] = [
   },
 ];
 
-export function redact(text: string): string {
+const PERSONAL_RULES = new Set(["email", "phone-in", "phone-intl"]);
+
+/**
+ * `personal: false` keeps emails and phone numbers and removes only secrets
+ * (for answers to the owner, who may see their own contact details).
+ */
+export function redact(text: string, { personal = true }: { personal?: boolean } = {}): string {
   if (!text || process.env.REDACT === "off") return text;
   let out = text;
   for (const rule of RULES) {
+    if (!personal && PERSONAL_RULES.has(rule.name)) continue;
     out = typeof rule.replace === "string"
       ? out.replace(rule.pattern, rule.replace)
       : out.replace(rule.pattern, rule.replace as (m: string, ...g: string[]) => string);
