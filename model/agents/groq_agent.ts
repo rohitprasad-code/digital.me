@@ -8,6 +8,7 @@
  *   3. Repeats until the LLM produces a final text response
  */
 
+import { inspectValue, summarizeFindings } from "../../utils/untrusted";
 import { withRetry, logRetry } from "../../utils/retry";
 import {
   TOOL_MAP,
@@ -171,21 +172,27 @@ export async function runAgentLoop(
           }
         }
 
-        const resultStr = JSON.stringify(result);
+        // Tool results come from outside (commits, web pages, notes): strip
+        // hidden text and log instruction-like text before the model sees it.
+        const inspected = inspectValue(result);
+        if (inspected.findings.length) {
+          logger.log(`MCP /untrusted: ${fnName}: ${summarizeFindings(inspected.findings)}`);
+        }
+        const resultStr = JSON.stringify(inspected.value);
         logger.log(
           `MCP /output: ${resultStr.substring(0, 100).replace(/\n/g, " ")}${resultStr.length > 100 ? "..." : ""}`,
         );
 
         if (toolOutputs) {
           toolOutputs.push(
-            `Tool "${fnName}" called with arguments ${JSON.stringify(fnArgs)} returned: ${JSON.stringify(result)}`,
+            `Tool "${fnName}" called with arguments ${JSON.stringify(fnArgs)} returned: ${resultStr}`,
           );
         }
 
         return {
           role: "tool" as const,
           tool_call_id: toolCall.id,
-          content: JSON.stringify(result),
+          content: resultStr,
         };
       };
     });
