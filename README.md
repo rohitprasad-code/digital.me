@@ -80,7 +80,7 @@ digital-me/
   ```bash
   ollama pull llama3
   ```
-- **GitHub Token** — [Personal Access Token](https://github.com/settings/tokens) with `repo` and `read:user` scopes
+- **GitHub Token** — a [fine-grained token](https://github.com/settings/personal-access-tokens/new), read-only: *Public repositories* (or only the repos you choose), Repository permissions → Contents and Metadata **read-only**, no account permissions, with an expiry date. The twin only reads repos and commits.
 - **Strava Token** — API token with read-only scopes: `read`, `activity:read_all` (the twin never writes to Strava, so leave out `activity:write`)
 
 ## 🚀 Getting Started
@@ -101,16 +101,13 @@ Create a `.env.local` file in the project root:
 # LLM Provider (ollama, gemini, groq, gpt)
 LLM_PROVIDER=ollama
 
-# GitHub integration
-GITHUB_TOKEN=your_github_token
-GITHUB_USERNAME=your_github_username
+# GitHub MCP server (fine-grained, read-only)
+GITHUB_PERSONAL_ACCESS_TOKEN=your_github_token
 
-# Strava integration
+# Strava MCP server (scopes: read, activity:read_all)
 STRAVA_ACCESS_TOKEN=your_strava_token
-
-# LinkedIn integration
-LINKEDIN_CLIENT_ID=your_linkedin_id
-LINKEDIN_CLIENT_SECRET=your_linkedin_secret
+STRAVA_REFRESH_TOKEN=your_strava_refresh_token
+STRAVA_CLIENT_SECRET=your_strava_client_secret
 
 # Optional: Override API URL
 # e.g.:
@@ -130,6 +127,8 @@ Then start the app and open **Settings**:
 2. **Modes**: the answer modes visitors can pick, plus extra system prompt instructions.
 3. **MCP servers**: the tools the twin can call. Secrets are masked in the UI and kept in `workspace/mcp.json`.
 4. **Knowledge**: drop files or add links. They are stored in `workspace/knowledge/` and ingested into memory.
+
+Each MCP server starts with only basic variables (`PATH`, `HOME`, locale) plus the ones its `passEnv` lists, so a third-party server never sees your LLM keys, database URL or admin token; `inheritEnv: true` passes everything, for a server you fully trust. Every credential, its scope and how to rotate it is listed in [docs/credentials.md](docs/credentials.md).
 
 Set `ADMIN_TOKEN` in `.env` before you expose the app beyond your own machine; Settings and other admin actions require it.
 
