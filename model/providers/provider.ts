@@ -108,8 +108,10 @@ export function optionsForProvider(preferred: string, name: string, options?: Ch
 class FallbackLLMProvider implements LLMProvider {
   private providers: ProviderEntry<LLMProvider>[];
 
-  constructor(private preferred: string) {
-    this.providers = preferFirst(ENTRIES, preferred);
+  /** `only`: use just the preferred provider (LLM_FALLBACK=off), still with usage, spans and model tracking. */
+  constructor(private preferred: string, only = false) {
+    const ordered = preferFirst(ENTRIES, preferred);
+    this.providers = only ? ordered.filter((e) => e.name === preferred) : ordered;
   }
 
   private optionsFor(name: string, options?: ChatOptions): ChatOptions | undefined {
@@ -188,11 +190,14 @@ export function fallbackDisabled(env: Record<string, string | undefined> = proce
 
 export function getLLMProvider(providerName?: string): LLMProvider {
   const preferred = (providerName || process.env.LLM_PROVIDER || "groq").toLowerCase();
-  if (fallbackDisabled()) return getSingleProvider(preferred);
-  let provider = _fallbacks.get(preferred);
+  // With fallback off the chain holds one provider, but the call still goes
+  // through the wrapper that records tokens, the model used and a span.
+  const only = fallbackDisabled();
+  const key = `${preferred}${only ? ":only" : ""}`;
+  let provider = _fallbacks.get(key);
   if (!provider) {
-    provider = new FallbackLLMProvider(preferred);
-    _fallbacks.set(preferred, provider);
+    provider = new FallbackLLMProvider(preferred, only);
+    _fallbacks.set(key, provider);
   }
   return provider;
 }

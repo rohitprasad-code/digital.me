@@ -61,7 +61,11 @@ export function verifyGrounding(
   signal?: AbortSignal,
 ): Promise<GroundingVerdict> {
   return withSpan("grounding.check", { "openinference.span.kind": "EVALUATOR", "grounding.provider": providerName ?? "default" }, async (span) => {
-    const verdict = await checkGrounding(context, response, providerName, question, signal);
+    // GROUNDING=off skips the check (for experiments that measure the answer alone).
+    const verdict: GroundingVerdict =
+      process.env.GROUNDING === "off"
+        ? { safe: true, unchecked: true, feedback: "Not checked: GROUNDING=off." }
+        : await checkGrounding(context, response, providerName, question, signal);
     noteGrounding(verdict.unchecked ? "UNCHECKED" : verdict.safe ? "SAFE" : "UNSAFE");
     span.set({
       "grounding.verdict": verdict.unchecked ? "UNCHECKED" : verdict.safe ? "SAFE" : "UNSAFE",
