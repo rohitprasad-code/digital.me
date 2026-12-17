@@ -37,7 +37,7 @@ export const BASE_ENV = ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC
  * `passEnv` copied from the app's environment, then the literal `env` values.
  * `inheritEnv: true` passes everything, for a server you fully trust.
  */
-export function serverEnv(config: Pick<ServerConfig, "env" | "passEnv" | "inheritEnv">, source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+export function serverEnv(config: Pick<ServerConfig, "env" | "passEnv" | "inheritEnv">, source: Record<string, string | undefined> = process.env): Record<string, string> {
   const names = config.inheritEnv ? Object.keys(source) : [...BASE_ENV, ...(config.passEnv ?? [])];
   const env: Record<string, string> = {};
   for (const name of names) {

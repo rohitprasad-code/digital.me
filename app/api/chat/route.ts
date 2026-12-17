@@ -35,16 +35,16 @@ import { describeError } from "@/utils/retry";
 import { viewerOf } from "@/utils/viewer";
 import { canSee, serverVisibility } from "@/memory/visibility";
 import { filterOutput } from "@/model/middleware/output_filter";
+import { contextBudget, fillBudget } from "@/memory/context_budget";
 import { checkInputLimits } from "@/model/middleware/input_limits";
 import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
 
-// Token budget for retrieved chunks. The ~1.6k-token system prompt + context must fit
-// the smallest model we fall back to (Ollama llama3: 8192), and every token adds
-// prefill time (~15 ms/token on local llama3). Chunks are added best-first until full.
-const MAX_CONTEXT_TOKENS = Number(process.env.MAX_CONTEXT_TOKENS) || 3000;
+// Retrieved chunks get a token budget per route (memory/context_budget.ts).
+// The ~2k-token system prompt + context must also fit the smallest fallback
+// model (Ollama llama3: 8192), and every token adds prefill time.
 const enc = getEncoding("cl100k_base");
 const countTokens = (text: string) => enc.encode(text).length;
 const router = new MemoryRouter();
@@ -342,12 +342,13 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
           }
 
           if (results.length > 0 || mcpContent) {
-            // Results are ranked best-first, so the budget drops the weakest chunks.
+            // Results are ranked best-first; the route's budget keeps the best
+            // that fit and skips chunks too big for what's left.
+            const budget = contextBudget(targetCategory);
+            const fill = fillBudget(results, (r) => countTokens(r.doc.content), budget);
             const kept: PromptChunk[] = [];
-            let used = 0;
-            for (const r of results) {
-              const t = countTokens(r.doc.content);
-              if (used + t > MAX_CONTEXT_TOKENS) break;
+            const used = fill.used;
+            for (const r of fill.kept) {
               // Short ids ("c1") are cheap to cite and easy to check; the
               // database id would cost tokens and invite copying mistakes.
               const meta = r.doc.metadata ?? {};
@@ -360,11 +361,10 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
                 source: String(meta.source ?? "unknown"),
                 section: String(meta.title ?? meta.itemKey ?? r.doc.content.split("\n")[0]).slice(0, 80),
               });
-              used += t;
             }
             if (kept.length < results.length) {
               logger.log(
-                `Chat /context_budget: kept ${kept.length}/${results.length} chunks (${used} tokens, budget ${MAX_CONTEXT_TOKENS})`,
+                `Chat /context_budget: kept ${kept.length}/${results.length} chunks (${used} tokens, budget ${budget}, route ${targetCategory})`,
               );
             }
             chunks.push(...kept);
@@ -373,9 +373,10 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
               "retrieval.category": targetCategory,
               "retrieval.found": results.length,
               "retrieval.kept": kept.length,
+              "retrieval.budget": budget,
               "retrieval.context_tokens": used,
-              "retrieval.kept_ids": results.slice(0, kept.length).map((r) => r.doc.id ?? "?").join(","),
-              "retrieval.kept_scores": results.slice(0, kept.length).map((r) => r.score.toFixed(3)).join(","),
+              "retrieval.kept_ids": fill.kept.map((r) => r.doc.id ?? "?").join(","),
+              "retrieval.kept_scores": fill.kept.map((r) => r.score.toFixed(3)).join(","),
             });
             if (mcpContent) {
               chunks.push({ id: "live", source: "live-tools", content: mcpContent });
