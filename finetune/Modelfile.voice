@@ -1,6 +1,6 @@
 # The voice fine-tune exported by finetune/qlora_colab.ipynb (Llama 3.2 3B, Q4_K_M).
 # Put digitalme-voice-Q4_K_M.gguf next to this file, then:
-#   ollama create digitalme-voice -f finetune/Modelfile.voice
+#   ollama create llama-digitalme-voice -f finetune/Modelfile.voice
 FROM ./digitalme-voice-Q4_K_M.gguf
 
 TEMPLATE """{{- if .System }}<|start_header_id|>system<|end_header_id|>

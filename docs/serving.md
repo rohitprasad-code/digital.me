@@ -50,7 +50,25 @@ So for cost, **not at this traffic**. vLLM becomes the right call when one of th
 `docker/docker-compose.yml` has an opt-in `vllm` service for a Linux host with an NVIDIA GPU:
 
 ```bash
-VLLM_MODEL=Qwen/Qwen2.5-3B-Instruct VLLM_API_KEY=<random> docker compose -f docker/docker-compose.yml --profile gpu up -d vllm
+VLLM_MODEL=Qwen/Qwen3-4B-Instruct-2507 VLLM_API_KEY=<random> docker compose -f docker/docker-compose.yml --profile gpu up -d vllm
 ```
 
-It listens on 127.0.0.1:8000 with the OpenAI chat-completions API. It downloads the model on first start (about 6 GB for a 3B model at FP16) into the `vllm_cache` volume.
+It listens on 127.0.0.1:8000 with the OpenAI chat-completions API. It downloads the model on first start (about 8 GB for a 4B model at BF16; Apache-2.0) into the `vllm_cache` volume.
+
+## GPU basics
+
+- **VRAM limits the model size:** weights take parameters × bits ÷ 8 (an 8B model is about 16 GB at FP16, about 5 GB at Q4), plus the KV cache, which grows with context length and with the number of requests running together.
+- **Memory bandwidth limits tokens per second** for one user: each generated token reads every weight once, so tokens/s ≈ bandwidth ÷ model size (an L4's 300 GB/s over a 5 GB model is at most about 60 tokens/s per request). Batching shares that read across requests.
+- **FLOPs limit prefill:** reading a long prompt is matrix multiplication over all its tokens at once, so prompt-heavy requests (RAG) are bound by compute, not bandwidth.
+
+## Licences for a fine-tuned model
+
+Checked on 2026-12-18 on each model's Hugging Face card:
+
+| Base model | Licence | What it means for the twin |
+|---|---|---|
+| Llama 3.2 3B Instruct (used by `finetune/qlora_colab.ipynb`) | Llama 3.2 Community License | Commercial use allowed below 700 million monthly users. A fine-tune that is distributed or made available must have a name **starting with "Llama"** (hence `llama-digitalme-voice`), show "Built with Llama", ship the licence's notice with any copy, and follow Meta's acceptable use policy. |
+| Qwen 2.5 3B Instruct | Qwen Research License | **Research and evaluation only**; no commercial use. Not suitable for a public site that might ever earn money. |
+| Qwen3.x (e.g. Qwen3.8-27B), Mistral 7B | Apache-2.0 | Commercial use and fine-tunes allowed; keep the licence and notices. |
+
+Hosted APIs (Groq, Gemini) are governed by the provider's terms, not the weights' licence.
