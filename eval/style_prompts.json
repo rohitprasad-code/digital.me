@@ -1,0 +1,25 @@
+{
+  "note": "Visitor questions that invite the owner's voice. Most are opinion or story questions; a few ask for facts so faithfulness can be checked against the retrieved context.",
+  "prompts": [
+    "What got you into software engineering?",
+    "What do you enjoy most about your work?",
+    "How do you approach learning something new?",
+    "What's a project you're proud of, and why?",
+    "What does a good day at work look like for you?",
+    "How do you deal with a bug you can't figure out?",
+    "What have you been learning lately?",
+    "Why did you build a digital twin of yourself?",
+    "What's something you changed your mind about recently?",
+    "How do you balance running with work?",
+    "What advice would you give someone starting out in tech?",
+    "What kind of team do you work best in?",
+    "What's the hardest technical problem you've solved?",
+    "How do you decide what to work on next?",
+    "What do you think AI engineers get wrong most often?",
+    "Where do you work right now, and what do you do there?",
+    "Where did you study?",
+    "What languages and frameworks do you use most?",
+    "What are you looking for in your next role?",
+    "If you had a free weekend, how would you spend it?"
+  ]
+}

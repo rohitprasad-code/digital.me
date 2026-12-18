@@ -80,7 +80,7 @@ services:
 
   # vLLM: an OpenAI-compatible model server for a Linux host with an NVIDIA GPU
   # (see docs/serving.md for when it's worth it). Not started by default:
-  #   VLLM_MODEL=Qwen/Qwen2.5-3B-Instruct VLLM_API_KEY=... docker compose --profile gpu up -d vllm
+  #   VLLM_MODEL=Qwen/Qwen3-4B-Instruct-2507 VLLM_API_KEY=... docker compose --profile gpu up -d vllm
   # Gated models (Llama) also need HF_TOKEN. Bound to 127.0.0.1; put it behind
   # the gate before exposing it.
   vllm:
@@ -89,7 +89,7 @@ services:
     profiles:
       - gpu
     command:
-      - --model=${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct}
+      - --model=${VLLM_MODEL:-Qwen/Qwen3-4B-Instruct-2507}
       - --max-model-len=${VLLM_MAX_MODEL_LEN:-8192}
       - --gpu-memory-utilization=0.90
     ports:
