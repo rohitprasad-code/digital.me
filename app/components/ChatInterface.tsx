@@ -50,11 +50,8 @@ interface ChatInterfaceProps {
   setMode: (mode: Mode) => void;
 }
 
-const readLocal = (key: string) =>
-  typeof window === "undefined" ? "" : localStorage.getItem(key) || "";
-
 export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
-  const { modes: modeOptions, owner: ownerName } = useModes();
+  const { modes: modeOptions } = useModes();
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
@@ -77,24 +74,8 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
   const [selectedModel, setSelectedModel] = useState<string>("groq");
   const viewportRef = useRef<HTMLDivElement>(null);
 
-  // Free Tier Rate Limiting & Developer Authentication
-  // Read once on the client. The component renders a placeholder until
-  // mounted, so these differing from the server's defaults can't cause a
-  // hydration mismatch.
-  const [passcode, setPasscode] = useState(() => readLocal("dev_passcode"));
-  const [customKey, setCustomKey] = useState(() => readLocal("custom_api_key"));
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    () => readLocal("dev_passcode") === "developer" || readLocal("custom_api_key").trim().length > 0,
-  );
-  const [freeMessagesCount, setFreeMessagesCount] = useState(() => {
-    if (typeof document === "undefined") return 0;
-    const count = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("free_chat_count="))
-      ?.split("=")[1];
-    return count ? parseInt(count, 10) || 0 : 0;
-  });
-  const [showAuthForm, setShowAuthForm] = useState(false);
+  // Limits are enforced by the server (per address, see utils/rate_limit.ts);
+  // the chat only reports them.
   // true on the client, false during SSR — without a setState in an effect.
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -128,11 +109,6 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     if (e) e.preventDefault();
     if (!input.trim() || isLoading) return;
 
-    // Enforce front-end limit check
-    if (!isAuthenticated && freeMessagesCount >= 5) {
-      return;
-    }
-
     const userMessage: Message = { role: "user", content: input };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
@@ -157,12 +133,6 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
         "Content-Type": "application/json",
         ...viewerHeaders(),
       };
-      if (passcode) {
-        headers["x-auth-passcode"] = passcode;
-      }
-      if (customKey) {
-        headers["x-custom-api-key"] = customKey;
-      }
 
       const response = await fetch("/api/chat", {
         method: "POST",
@@ -184,15 +154,12 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       });
 
       if (response.status === 429) {
-        setFreeMessagesCount(5);
+        const { error } = await response.json().catch(() => ({ error: "" }));
+        const wait = Number(response.headers.get("Retry-After"));
+        const when = !wait ? "a little later" : wait < 90 ? `in about ${Math.ceil(wait)} seconds` : wait < 5400 ? `in about ${Math.ceil(wait / 60)} minutes` : `in about ${Math.round(wait / 3600)} hours`;
         setMessages((prev) => [
           ...prev,
-          {
-            role: "assistant",
-            content:
-              "⚠️ Free tier limit reached. Please authenticate in the panel below to unlock unlimited conversations.",
-            uiOnly: true,
-          },
+          { role: "assistant", content: `⚠️ ${error || "You've sent a lot of messages."} Please try again ${when}.`, uiOnly: true },
         ]);
         return;
       }
@@ -236,10 +203,6 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
       console.info(
         `[chat] first byte ${Math.round((firstByteAt ?? performance.now()) - startedAt)}ms, total ${Math.round(total)}ms`,
       );
-
-      if (!isAuthenticated) {
-        setFreeMessagesCount((prev) => Math.min(5, prev + 1));
-      }
     } catch (error) {
       if (controller.signal.aborted) {
         // Keep whatever already arrived; mark the message as cut short.
@@ -374,68 +337,8 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
           </div>
         </ScrollArea>
 
-        {/* Input Form & Locked Overlay */}
-        {!isAuthenticated && freeMessagesCount >= 5 ? (
-          <Box
-            style={{
-              marginTop: "auto",
-              padding: "20px",
-              border: "1px dashed var(--indigo-5)",
-              borderRadius: "12px",
-              background:
-                "linear-gradient(135deg, rgba(99, 102, 241, 0.04) 0%, rgba(168, 85, 247, 0.04) 100%)",
-              backdropFilter: "blur(4px)",
-            }}
-          >
-            <Flex
-              direction="column"
-              gap="2"
-              align="center"
-              style={{ textAlign: "center" }}
-            >
-              <Text size="3" weight="bold" color="indigo">
-                🔒 Free Message Limit Reached
-              </Text>
-              <Text size="1" color="gray" style={{ maxWidth: "340px" }}>
-                You have sent all 5 free messages. Unlock unlimited chats with
-                {ownerName ? `${ownerName}\u2019s` : "this"} Digital Twin by entering a passcode or an API key
-                below.
-              </Text>
-              <Flex direction="column" gap="2" width="100%" mt="2">
-                <TextField.Root
-                  placeholder="Enter passcode (e.g. developer)..."
-                  type="password"
-                  size="2"
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === "developer") {
-                      localStorage.setItem("dev_passcode", "developer");
-                      setPasscode("developer");
-                      setIsAuthenticated(true);
-                      setFreeMessagesCount(0);
-                    }
-                  }}
-                />
-                <Text size="1" color="gray">
-                  Or enter your own Groq/Gemini API Key:
-                </Text>
-                <TextField.Root
-                  placeholder="Groq or Gemini API Key..."
-                  size="2"
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    if (val.startsWith("gsk_") || val.startsWith("AIzaSy")) {
-                      localStorage.setItem("custom_api_key", val);
-                      setCustomKey(val);
-                      setIsAuthenticated(true);
-                      setFreeMessagesCount(0);
-                    }
-                  }}
-                />
-              </Flex>
-            </Flex>
-          </Box>
-        ) : (
+        {/* Input Form */}
+        {
           <form onSubmit={handleSubmit} style={{ marginTop: "auto" }}>
             <TextField.Root
               size="3"
@@ -498,22 +401,6 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                   </Select.Root>
                 </Flex>
 
-                <Flex align="center" gap="2">
-                  {isAuthenticated ? (
-                    <Text size="1" color="green" weight="bold">
-                      ✓ Unlimited Access
-                    </Text>
-                  ) : (
-                    <Text
-                      size="1"
-                      color="indigo"
-                      style={{ cursor: "pointer", textDecoration: "underline" }}
-                      onClick={() => setShowAuthForm(!showAuthForm)}
-                    >
-                      🔒 Free Tier: {5 - freeMessagesCount} left
-                    </Text>
-                  )}
-                </Flex>
               </Flex>
               {availableModels.length > 0 && (
                 <Flex align="center" gap="2">
@@ -538,61 +425,8 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
               )}
             </Flex>
           </form>
-        )}
+        }
 
-        {/* Collapsible Authentication Form */}
-        {showAuthForm && !isAuthenticated && (
-          <Card variant="classic" style={{ marginTop: "8px", padding: "12px" }}>
-            <Flex direction="column" gap="2">
-              <Text size="1" weight="bold" color="indigo">
-                Developer Authentication Panel
-              </Text>
-              <Text size="1" color="gray">
-                Enter passcode or custom API key to enable unlimited messages.
-              </Text>
-              <Flex gap="2">
-                <TextField.Root
-                  placeholder="Passcode..."
-                  type="password"
-                  style={{ flexGrow: 1 }}
-                  size="1"
-                  onChange={(e) => {
-                    if (e.target.value === "developer") {
-                      localStorage.setItem("dev_passcode", "developer");
-                      setPasscode("developer");
-                      setIsAuthenticated(true);
-                      setFreeMessagesCount(0);
-                      setShowAuthForm(false);
-                    }
-                  }}
-                />
-                <TextField.Root
-                  placeholder="API Key..."
-                  style={{ flexGrow: 1 }}
-                  size="1"
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
-                    if (val.startsWith("gsk_") || val.startsWith("AIzaSy")) {
-                      localStorage.setItem("custom_api_key", val);
-                      setCustomKey(val);
-                      setIsAuthenticated(true);
-                      setFreeMessagesCount(0);
-                      setShowAuthForm(false);
-                    }
-                  }}
-                />
-                <IconButton
-                  size="1"
-                  color="gray"
-                  variant="ghost"
-                  onClick={() => setShowAuthForm(false)}
-                >
-                  ✕
-                </IconButton>
-              </Flex>
-            </Flex>
-          </Card>
-        )}
       </Flex>
     </Card>
   );

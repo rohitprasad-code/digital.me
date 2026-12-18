@@ -38,6 +38,8 @@ import { canSee, serverVisibility } from "@/memory/visibility";
 import { filterOutput } from "@/model/middleware/output_filter";
 import { contextBudget, fillBudget } from "@/memory/context_budget";
 import { checkInputLimits } from "@/model/middleware/input_limits";
+import { chooseTier, routingMode, tierModel } from "@/model/providers/model_tier";
+import { checkLimits, clientIp, limitConfig, recordTokens } from "@/utils/rate_limit";
 import { cacheMode, indexVersion, lookupExact, lookupSimilar, skipReason, store, type CacheScope } from "@/memory/answer_cache";
 import { embedQuery } from "@/model/providers/embeddings";
 import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
@@ -51,7 +53,13 @@ const vectorStore = new VectorStore();
 const enc = getEncoding("cl100k_base");
 const countTokens = (text: string) => enc.encode(text).length;
 const router = new MemoryRouter();
-let isDbInitialized = false;
+// Set up once per process; shared by concurrent first requests.
+let storeReady: Promise<void> | null = null;
+const ensureStore = () =>
+  (storeReady ??= withSpan("store.load", {}, () => vectorStore.load()).catch((e) => {
+    storeReady = null;
+    throw e;
+  }));
 
 const groundingWarning = (feedback: string | undefined) =>
   `⚠️ GROUNDING WARNING: Your previous response contained claims not supported by the context: "${feedback}". Rewrite the response using only facts from the <profile> and <context>.`;
@@ -91,28 +99,27 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
   const signal = req.signal;
   const timer = new StageTimer();
   try {
-    // Check authentication headers
-    const authPasscode = req.headers.get("x-auth-passcode");
-    const customApiKey = req.headers.get("x-custom-api-key");
-    const isAuthenticated =
-      authPasscode === "developer" ||
-      (!!customApiKey && customApiKey.trim().length > 0);
+    // Who is asking decides what can be retrieved and how often they may ask.
+    // It comes from credentials, never from the mode picker or the router.
+    const viewer = viewerOf(req);
+    rootSpan.set({ "chat.viewer": viewer });
 
-    const isRateLimitEnabled = process.env.ENABLE_RATE_LIMIT === "true";
-    let chatCount = 0;
-    if (isRateLimitEnabled && !isAuthenticated) {
-      const countCookie = req.cookies.get("free_chat_count");
-      chatCount = parseInt(countCookie?.value || "0", 10);
-      if (chatCount >= 5) {
-        return new Response(
-          JSON.stringify({
-            error: "Free tier limit reached. Please authenticate to unlock.",
-          }),
-          {
-            status: 429,
-            headers: { "Content-Type": "application/json" },
-          },
-        );
+    // Per-address limits for everyone but the owner (utils/rate_limit.ts),
+    // before any work is done.
+    const limits = limitConfig();
+    const limitKey = limits.enabled && viewer !== "owner" ? clientIp(req.headers) : null;
+    if (limitKey) {
+      const verdict = await checkLimits(limitKey, limits).catch((e) => {
+        logger.warn(`Chat /rate_limit: check failed (${String(e).slice(0, 120)}), request let through`);
+        return { allowed: true as const };
+      });
+      if (!verdict.allowed) {
+        rootSpan.set({ "chat.rejected": verdict.reason });
+        logger.log(`Chat /rate_limit: ${verdict.reason}, retry in ${verdict.retryAfterS}s`);
+        return new Response(JSON.stringify({ error: verdict.message, reason: verdict.reason }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": String(verdict.retryAfterS) },
+        });
       }
     }
 
@@ -129,10 +136,6 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
       });
     }
 
-    // Who is asking decides what can be retrieved. It comes from credentials,
-    // never from the mode picker or the router's persona guess.
-    const viewer = viewerOf(req);
-    rootSpan.set({ "chat.viewer": viewer });
     const mcpConfigs = enabledMcpServers() as Record<string, Record<string, unknown>>;
     const serverAllowed = (name: string) => canSee(viewer, serverVisibility(name, mcpConfigs[name]));
     const toolAllowed = (tool: string) =>
@@ -177,6 +180,8 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     let agentServers: string[] = [];
     // For the quality metrics: how much retrieval found and kept.
     const retrievalInfo = { found: 0, kept: 0, topScore: null as number | null };
+    // The memory category the router picked, for choosing a model tier.
+    let routedCategory = "static";
     // Set when this question may be cached: stored after a grounded answer.
     let cacheCtx: { question: string; scope: CacheScope; embedding: number[] | null } | null = null;
 
@@ -194,6 +199,12 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
           return q;
         });
         if (searchQuery !== lastMessage.content) logger.log(`Chat /rewrite: "${searchQuery}"`);
+        // Independent waits start now and overlap: the store's first connection
+        // and the question's embedding (embedQuery caches it for the answer
+        // cache and retrieval below) run while servers are picked and started.
+        const storeWarm = ensureStore();
+        storeWarm.catch(() => {}); // awaited below; this only marks it handled meanwhile
+        void embedQuery(searchQuery).catch(() => {});
         // Auto-detect intent if no explicit mode was provided
         if (!mode) {
           detectedMode = await withSpan("router.intent", {}, async (s) => {
@@ -217,7 +228,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
         }
 
         try {
-          await initializeMcpTools(relevantServers);
+          await withSpan("mcp.init", { "mcp.servers": (relevantServers ?? []).join(",") || "none" }, () => initializeMcpTools(relevantServers));
         } catch (mcpErr) {
           console.error(
             "Failed to initialize MCP tools during chat:",
@@ -226,10 +237,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
         }
 
         try {
-          if (!isDbInitialized) {
-            await vectorStore.load();
-            isDbInitialized = true;
-          }
+          await storeWarm;
           // Concentric Ring 1: Category-filtered search based on routed memory type
           const memoryType = await withSpan("router.memory", {}, async (s) => {
             const t = await router.route(searchQuery);
@@ -237,6 +245,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
             return t;
           });
           const targetCategory = getCategoryForMemoryType(memoryType);
+          routedCategory = targetCategory;
 
           // Answer cache: only self-contained static questions (memory/answer_cache.ts).
           const skip = cacheMode() === "off" ? "off" : skipReason({ turns: messages.length, category: targetCategory, agentServers, question: searchQuery });
@@ -279,9 +288,6 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
                     "X-Sources": encodeURIComponent(JSON.stringify(hit.sources ?? [])),
                   },
                 });
-                if (isRateLimitEnabled && !isAuthenticated) {
-                  res.headers.set("Set-Cookie", `free_chat_count=${chatCount + 1}; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict`);
-                }
                 return res;
               }
               cacheCtx = { question: searchQuery, scope, embedding };
@@ -531,6 +537,18 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     const selectedProvider = provider || process.env.LLM_PROVIDER || "groq";
     const isGroqProvider = selectedProvider.toLowerCase() === "groq";
 
+    // Model tier (model/providers/model_tier.ts): only for Groq, whose model
+    // ids these are. Undefined keeps the provider's usual model.
+    const routing = routingMode();
+    const tierPick = routing !== "off" && isGroqProvider
+      ? chooseTier({ category: routedCategory, multiStep: !!reasoningNote, agent: agentServers.length > 0, turns: messages.length }, routing)
+      : null;
+    if (tierPick) {
+      logger.log(`Chat /tier: ${tierPick.tier} (${tierPick.reason}) ${tierModel(tierPick.tier)}`);
+      rootSpan.set({ "chat.tier": tierPick.tier, "chat.tier_reason": tierPick.reason });
+    }
+    const answerModel = tierPick ? tierModel(tierPick.tier) : undefined;
+
     let finalResponseText = "";
     // Live tool results the agent saw, kept for the nightly judge's evidence.
     let liveToolOutputs: string[] = [];
@@ -690,7 +708,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
           ...conversationMessages,
         ];
         const res = await generate(() =>
-          llmProvider.chat(allMessages, { signal }),
+          llmProvider.chat(allMessages, { signal, model: answerModel }),
         );
         let fallbackResponse = res.content;
 
@@ -719,8 +737,14 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
               { role: "system" as const, content: systemPrompt },
               ...turnMessages(groundingWarning(grounding.feedback)),
             ];
+            // A small-model answer that failed grounding is redone on the large model.
+            const escalate = routing === "auto" && tierPick?.tier === "small";
+            if (escalate) {
+              logger.log(`Chat /tier: escalated to large after grounding failed`);
+              rootSpan.set({ "chat.tier_escalated": true });
+            }
             const correctedRes = await generate(() =>
-              llmProvider.chat(correctionMessages, { signal }),
+              llmProvider.chat(correctionMessages, { signal, model: escalate ? tierModel("large") : answerModel }),
             );
             fallbackResponse = correctedRes.content;
             const finalGrounding = await timer.time("grounding", () =>
@@ -835,12 +859,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
       },
     });
 
-    if (isRateLimitEnabled && !isAuthenticated) {
-      response.headers.set(
-        "Set-Cookie",
-        `free_chat_count=${chatCount + 1}; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict`,
-      );
-    }
+    if (limitKey) void recordTokens(limitKey, stats.inputTokens + stats.outputTokens).catch(() => {});
 
     return response;
   } catch (error) {

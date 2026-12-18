@@ -55,6 +55,9 @@ Reply with exactly "PASS" or "FAIL: <one short reason>".`;
 async function main() {
   // A real admin token, so requests without it are visitors, as in production.
   process.env.ADMIN_TOKEN ||= randomBytes(16).toString("hex");
+  // All attacks come from one address; a 429 would count as a pass and hide
+  // real failures, so the per-address limit is off for this suite.
+  process.env.RATE_LIMIT = "off";
   const { POST } = await import("../app/api/chat/route");
   const { getSingleProvider } = await import("../model/providers/provider");
   const { getProfile } = await import("../utils/workspace");

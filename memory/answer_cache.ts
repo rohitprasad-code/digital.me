@@ -118,7 +118,7 @@ function db(): postgres.Sql | null {
     sql = postgres(url, {
       ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(url) ? false : "require",
       max: 3,
-      idle_timeout: 15,
+      idle_timeout: Number(process.env.DB_IDLE_TIMEOUT_S) || 240,
       onnotice: () => {},
     });
   }

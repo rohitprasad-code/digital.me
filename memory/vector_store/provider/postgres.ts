@@ -7,6 +7,15 @@ import { logger } from "../../../utils/logger";
 
 let sql: postgres.Sql;
 
+// Indexes load() creates on document_chunks; all present means setup can be skipped.
+const SCHEMA_INDEXES = [
+  "document_chunks_content_hash_idx",
+  "document_chunks_embedding_idx",
+  "document_chunks_metadata_idx",
+  "document_chunks_occurred_at_idx",
+  "document_chunks_content_fts_idx",
+];
+
 function getDb() {
   if (!sql) {
     const dbUrl = (process.env.DATABASE_URL || "").replace(/^['"]|['"]$/g, "");
@@ -14,7 +23,10 @@ function getDb() {
       // Neon needs TLS; a local Postgres (tests, CI service) has none.
       ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl) ? false : "require",
       max: 10,
-      idle_timeout: 15,
+      // Seconds an idle connection stays open. Reconnecting to a remote
+      // database (TLS) costs about a second, and visitors to a personal site
+      // arrive minutes apart, so keep connections longer than a 15 s burst.
+      idle_timeout: Number(process.env.DB_IDLE_TIMEOUT_S) || 240,
       onnotice: (n) => {
         if (n.message && !n.message.includes("already exists") && !n.message.includes("skipping")) {
           logger.log(`DB /notice: ${n.message}`);
@@ -433,6 +445,25 @@ export class PostgresVectorStore {
   async load(): Promise<void> {
     const db = getDb();
     logger.log("DB /init");
+    // Every start after the first finds the schema in place. One catalog query
+    // confirms it, instead of an embedding call (to learn the vector size) and
+    // ten setup statements, each a round trip to the database.
+    try {
+      const [s] = await db`
+        SELECT
+          (SELECT format_type(atttypid, atttypmod) FROM pg_attribute
+            WHERE attrelid = to_regclass('document_chunks') AND attname = 'embedding') AS embedding_type,
+          (SELECT count(*)::int FROM pg_indexes WHERE tablename = 'document_chunks'
+            AND indexname IN ${db(SCHEMA_INDEXES)}) AS indexes,
+          EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_name = 'hallucination_logs' AND column_name = 'proposed_correction') AS logs_ready`;
+      if (s?.embedding_type && s.indexes === SCHEMA_INDEXES.length && s.logs_ready) {
+        logger.log(`DB /ready: existing schema (${s.embedding_type})`);
+        return;
+      }
+    } catch {
+      // Fall through to the full setup.
+    }
     try {
       let dimension = 768;
       try {
