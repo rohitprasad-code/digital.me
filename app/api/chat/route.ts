@@ -4,6 +4,7 @@ import { trackModelUsed, describeModelUsed, type ModelUsed } from "@/model/provi
 import { ContextMode, isValidMode } from "@/model/prompts/core";
 import {
   buildPrompt,
+  PROMPT_VERSION,
   formatContext,
   type ChatTurn,
   type PromptChunk,
@@ -29,7 +30,7 @@ import { proposeFactsFrom } from "@/jobs/fact_review";
 import { StageTimer } from "@/utils/stage_timer";
 import { withTrace, withSpan, type Span } from "@/utils/tracing";
 import { newAnswerId, rememberAnswer } from "@/memory/feedback";
-import { recordAnswer } from "@/memory/quality";
+import { isIdk, recordAnswer } from "@/memory/quality";
 import { withRequestStats, type RequestStats } from "@/utils/request_stats";
 import { describeError } from "@/utils/retry";
 import { viewerOf } from "@/utils/viewer";
@@ -37,6 +38,8 @@ import { canSee, serverVisibility } from "@/memory/visibility";
 import { filterOutput } from "@/model/middleware/output_filter";
 import { contextBudget, fillBudget } from "@/memory/context_budget";
 import { checkInputLimits } from "@/model/middleware/input_limits";
+import { cacheMode, indexVersion, lookupExact, lookupSimilar, skipReason, store, type CacheScope } from "@/memory/answer_cache";
+import { embedQuery } from "@/model/providers/embeddings";
 import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
 import { getEncoding } from "js-tiktoken";
 
@@ -174,6 +177,8 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     let agentServers: string[] = [];
     // For the quality metrics: how much retrieval found and kept.
     const retrievalInfo = { found: 0, kept: 0, topScore: null as number | null };
+    // Set when this question may be cached: stored after a grounded answer.
+    let cacheCtx: { question: string; scope: CacheScope; embedding: number[] | null } | null = null;
 
     if (messages.length > 0) {
       const lastMessage = messages[messages.length - 1];
@@ -232,6 +237,56 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
             return t;
           });
           const targetCategory = getCategoryForMemoryType(memoryType);
+
+          // Answer cache: only self-contained static questions (memory/answer_cache.ts).
+          const skip = cacheMode() === "off" ? "off" : skipReason({ turns: messages.length, category: targetCategory, agentServers, question: searchQuery });
+          if (skip) {
+            logger.log(`Cache /skip: ${skip}`);
+          } else {
+            const iv = await indexVersion().catch(() => null);
+            if (iv) {
+              const scope: CacheScope = { mode: detectedMode, viewer, promptVersion: PROMPT_VERSION, indexVersion: iv };
+              // The exact check needs no embedding. The embedding (for a
+              // semantic check, or to store the answer) goes through
+              // embedQuery's cache, which retrieval then reuses.
+              let embedding: number[] | null = null;
+              const hit = await withSpan("cache.lookup", { "cache.mode": cacheMode() }, async (span) => {
+                let h = await lookupExact(searchQuery, scope);
+                if (!h) {
+                  embedding = await embedQuery(searchQuery).catch(() => null);
+                  if (embedding && cacheMode() === "semantic") h = await lookupSimilar(embedding, scope);
+                }
+                span.set({ "cache.hit": h?.kind ?? "miss", ...(h && { "cache.similarity": +h.similarity.toFixed(4), "cache.question": h.question }) });
+                return h;
+              });
+              if (hit) {
+                logger.log(`Cache /hit: ${hit.kind} ${hit.similarity.toFixed(3)} "${hit.question}" in ${timer.elapsed()}ms`);
+                const traceId = rootSpan.traceId || newAnswerId();
+                rememberAnswer(traceId, { question: lastMessage.content, answer: hit.answer, model: hit.model });
+                recordAnswer({
+                  traceId, latencyMs: timer.elapsed(), model: hit.model, path: "cache", mode: detectedMode,
+                  inputTokens: stats.inputTokens, outputTokens: stats.outputTokens, llmCalls: stats.llmCalls,
+                  grounding: "SAFE", retrievalFound: 0, retrievalKept: 0, topScore: null,
+                  question: lastMessage.content, answer: hit.answer, context: "",
+                });
+                rootSpan.set({ "output.value": hit.answer, "chat.path": "cache", "chat.model": hit.model });
+                const res = new Response(hit.answer, {
+                  headers: {
+                    "Content-Type": "text/plain; charset=utf-8",
+                    "X-Model": hit.model,
+                    "X-Cache": `${hit.kind};similarity=${hit.similarity.toFixed(3)}`,
+                    "X-Trace-Id": traceId,
+                    "X-Sources": encodeURIComponent(JSON.stringify(hit.sources ?? [])),
+                  },
+                });
+                if (isRateLimitEnabled && !isAuthenticated) {
+                  res.headers.set("Set-Cookie", `free_chat_count=${chatCount + 1}; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict`);
+                }
+                return res;
+              }
+              cacheCtx = { question: searchQuery, scope, embedding };
+            }
+          }
 
           let dbSearchPromise = Promise.resolve<{ doc: { id?: string; content: string; metadata?: Record<string, unknown> }; score: number }[]>([]);
           let mcpSearchPromise = Promise.resolve("");
@@ -751,6 +806,11 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
       answer: finalResponseText,
       context: liveToolOutputs.length ? `${contextString}\n\nReal-time Tool Outputs:\n${liveToolOutputs.join("\n")}` : contextString,
     });
+
+    // Only answers that passed the grounding check are reused.
+    if (cacheCtx && stats.grounding[stats.grounding.length - 1] === "SAFE" && !isIdk(finalResponseText)) {
+      void store(cacheCtx.question, cacheCtx.embedding, cacheCtx.scope, { answer: finalResponseText, sources: citedSources, model: modelUsed });
+    }
 
     // Proposes facts for review; runs after the reply and never delays it.
     if (process.env.FACT_EXTRACTION !== "off") void proposeFactsFrom(fullConversation);

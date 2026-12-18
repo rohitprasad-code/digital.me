@@ -1,4 +1,4 @@
-import { getEmbeddingProvider } from "../../../model/providers/embeddings";
+import { embedQuery, getEmbeddingProvider } from "../../../model/providers/embeddings";
 import { v4 as uuidv4 } from "uuid";
 import crypto from "crypto";
 import postgres from "postgres";
@@ -299,8 +299,7 @@ export class PostgresVectorStore {
     filter?: VectorSearchFilter,
   ): Promise<{ doc: Document; score: number }[]> {
     const db = getDb();
-    const embeddingProvider = getEmbeddingProvider();
-    const queryEmbedding = await embeddingProvider.embed(query);
+    const queryEmbedding = await embedQuery(query);
 
     try {
       const cleanQuery = query.replace(/[^\w\s-]/g, " ").trim();

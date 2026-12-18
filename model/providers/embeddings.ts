@@ -82,3 +82,23 @@ export function getEmbeddingProvider(): EmbeddingProvider {
   return _cachedEmbeddingProvider;
 }
 
+
+// Recent query embeddings, so the answer cache and retrieval embed a question
+// once between them. Keyed by model, so switching embedders never mixes spaces.
+const queryEmbeddings = new Map<string, Promise<number[]>>();
+const QUERY_CACHE_SIZE = 200;
+
+export function embedQuery(text: string): Promise<number[]> {
+  const key = `${embeddingModelId()}\u0000${text}`;
+  const hit = queryEmbeddings.get(key);
+  if (hit) {
+    queryEmbeddings.delete(key);
+    queryEmbeddings.set(key, hit);
+    return hit;
+  }
+  const p = getEmbeddingProvider().embed(text);
+  p.catch(() => queryEmbeddings.delete(key));
+  queryEmbeddings.set(key, p);
+  if (queryEmbeddings.size > QUERY_CACHE_SIZE) queryEmbeddings.delete(queryEmbeddings.keys().next().value!);
+  return p;
+}
