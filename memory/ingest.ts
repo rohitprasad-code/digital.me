@@ -18,6 +18,8 @@ import { ingestFile, CONFIG_FILES } from "./knowledge";
 import { transformMcpDataToNarrative } from "./data_processing/mcp_transformer";
 import { isErrorResult, splitIntoItems } from "./data_processing/mcp_items";
 
+import { clearAnswerCache } from "./answer_cache";
+
 async function ingest(options?: {
   closeMcp?: boolean;
   /** "dry" lists orphaned chunks, "apply" deletes them. Forces a full (non-incremental) sync. */
@@ -413,6 +415,13 @@ async function ingest(options?: {
       "Failed to close MCP manager gracefully",
       err instanceof Error ? err.message : String(err),
     );
+  }
+
+  // Cached answers were built from the old chunks. The index version already
+  // makes them miss; clearing also frees the rows.
+  if (embedded || replaced || pruned) {
+    const cleared = await clearAnswerCache();
+    if (cleared) log.info(`Sync /cache: cleared ${cleared} cached answer(s)`);
   }
 
   logger.log("Sync /output");

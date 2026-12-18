@@ -17,7 +17,7 @@ export interface AnswerEvent {
   traceId: string;
   latencyMs: number;
   model: string;
-  path: "agent" | "workflow";
+  path: "agent" | "workflow" | "cache";
   mode: string;
   inputTokens: number;
   outputTokens: number;

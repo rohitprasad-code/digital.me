@@ -1,0 +1,20 @@
+{"a": "Where do you work?", "b": "Which company are you working at?", "same": true}
+{"a": "What programming languages do you know?", "b": "Which languages do you code in?", "same": true}
+{"a": "Where did you study?", "b": "Which college did you go to?", "same": true}
+{"a": "What is your current role?", "b": "What's your job title?", "same": true}
+{"a": "Tell me about your digital twin project", "b": "What is the digital.me project?", "same": true}
+{"a": "What are your hobbies?", "b": "What do you do for fun?", "same": true}
+{"a": "Do you run marathons?", "b": "Have you ever run a marathon?", "same": true}
+{"a": "What databases have you used?", "b": "Which databases do you have experience with?", "same": true}
+{"a": "How can I contact you?", "b": "What's the best way to reach you?", "same": true}
+{"a": "Which frontend frameworks do you use?", "b": "What frameworks do you work with on the frontend?", "same": true}
+{"a": "What was your first job?", "b": "What was your last job?", "same": false}
+{"a": "Where did you work before TCS?", "b": "Where do you work at TCS?", "same": false}
+{"a": "What languages do you speak?", "b": "What programming languages do you know?", "same": false}
+{"a": "Which reranker did you try?", "b": "Which reranker do you use in production?", "same": false}
+{"a": "What is your longest run?", "b": "What is your fastest run?", "same": false}
+{"a": "What did you study in college?", "b": "Where did you study in college?", "same": false}
+{"a": "Do you like TypeScript?", "b": "Do you like JavaScript?", "same": false}
+{"a": "What have you built with Python?", "b": "What have you built with Go?", "same": false}
+{"a": "When did you join TCS?", "b": "When did you leave TCS?", "same": false}
+{"a": "What's your GitHub username?", "b": "What's your LinkedIn profile?", "same": false}

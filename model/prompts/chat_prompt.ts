@@ -1,7 +1,7 @@
 import { getSystemPrompt, type ContextMode } from "./core";
 import { detectInjection } from "../../utils/untrusted";
 
-export const PROMPT_VERSION = "core@v6";
+export const PROMPT_VERSION = "core@v7";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
