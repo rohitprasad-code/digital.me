@@ -36,13 +36,24 @@ const DEFAULT_EMBEDDING_MODEL = process.env.OLLAMA_EMBEDDING_MODEL || "nomic-emb
 // middle (it keeps only the first few tokens and the most recent ones), which drops
 // most of our ~1.6k-token system prompt and the retrieved context. llama3 was trained
 // on 8192, so use that unless overridden.
+// OLLAMA_NUM_CTX=model sends neither num_ctx nor a default temperature, so a
+// model built from a Modelfile (model/providers/ollama/Modelfile.twin) keeps
+// its own settings; Ollama's built-in defaults apply to a plain model then.
+const USE_MODEL_SETTINGS = process.env.OLLAMA_NUM_CTX === "model";
 const NUM_CTX = Number(process.env.OLLAMA_NUM_CTX) || 8192;
+
+/** Per-request options: the app's defaults, or only what the caller asked for. */
+export function requestOptions(temperature?: number, useModel = USE_MODEL_SETTINGS): Record<string, number> {
+  if (useModel) return temperature === undefined ? {} : { temperature };
+  return { num_ctx: NUM_CTX, temperature: temperature ?? DEFAULT_TEMPERATURE };
+}
 const ANSWER_RESERVE = 512; // room left for the reply
 
 const enc = getEncoding("cl100k_base");
 
 /** Warns when a prompt won't fit, instead of letting Ollama truncate it silently. */
 function checkFits(messages: ChatMessage[]) {
+  if (USE_MODEL_SETTINGS) return;
   const promptTokens = messages.reduce((n, m) => n + enc.encode(m.content).length + 4, 0);
   if (promptTokens > NUM_CTX - ANSWER_RESERVE) {
     log.warn(
@@ -71,7 +82,7 @@ export class OllamaProvider implements LLMProvider {
       messages,
       stream: false,
       think: false,
-      options: { num_ctx: NUM_CTX, temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
+      options: requestOptions(options?.temperature),
       ...(options?.format ? { format: options.format } : {}),
     });
 
@@ -88,7 +99,7 @@ export class OllamaProvider implements LLMProvider {
       messages,
       stream: true,
       think: false,
-      options: { num_ctx: NUM_CTX, temperature: options?.temperature ?? DEFAULT_TEMPERATURE },
+      options: requestOptions(options?.temperature),
     });
 
     for await (const part of response) {
