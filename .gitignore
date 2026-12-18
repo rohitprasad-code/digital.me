@@ -77,3 +77,6 @@ eval/results/
 
 # Candidate eval cases from visitor 👎 feedback (visitor questions; curate into questions.jsonl)
 eval/feedback_cases.jsonl
+
+# Fine-tuned model weights (exported from finetune/qlora_colab.ipynb)
+finetune/*.gguf
