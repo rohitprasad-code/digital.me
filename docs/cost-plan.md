@@ -1,0 +1,51 @@
+# Cost plan
+
+What an answer costs, what a month costs at realistic traffic, and which levers move it, with what each one was measured to do. Prices are Groq's published per-million-token prices, checked on 2026-12-17 at console.groq.com/docs/models; re-check before relying on them, because they more than doubled in late 2026.
+
+## 1. Cost per answer
+
+Measured from `data/metrics/answers.jsonl` (142 answered requests with token counts; totals include every model call on the request, such as a grounding correction).
+
+| Model | Price in / out ($ per 1M) | Avg input | Avg output | Calls per answer | **Cost per answer** |
+|---|---|---|---|---|---|
+| openai/gpt-oss-20b | 0.17 / 0.36 | 2,884 | 61 | 1.04 | **$0.00051** |
+| openai/gpt-oss-120b | 0.33 / 0.71 | 4,567 | 205 | 1.72 | **$0.00165** |
+| qwen/qwen3.8-27b | 0.80 / 4.00 | 3,502 | 118 | 1.18 | **$0.00327** |
+
+- **Input is 86–96% of the bill.** About 2,050 input tokens are the system prompt, paid on every request; retrieved context is usually under 1,000.
+- **The current default is the most expensive model.** `GROQ_CHAT_MODEL=auto` picks qwen3.8-27b, which costs 6.4× gpt-oss-20b per answer, and 2× gpt-oss-120b.
+- **Embeddings are negligible:** a question is about 20 tokens, so even 10,000 questions a month is 200k embedding tokens.
+- **Cache hits cost nothing:** an answer-cache hit makes no model call.
+
+## 2. Expected traffic and monthly cost
+
+A personal site: assume **300 questions a month** normally and **3,000** in a busy month (a post that gets shared). Nightly and weekly jobs (the judge, the weekly report) are not counted here; they sample a few answers and add little.
+
+| Questions / month | gpt-oss-20b | gpt-oss-120b | qwen3.8-27b (today) | Routed 20b/120b (68/32) |
+|---|---|---|---|---|
+| 300 | $0.15 | $0.50 | $0.98 | $0.26 |
+| 3,000 | $1.54 | $4.95 | $9.81 | $2.63 |
+
+**Worst case, capped by the rate limits:** the global quota allows 1,000,000 tokens a day, about 30M a month. At qwen's blended rate (about $0.90 per million tokens for this mix) that is **about $27 a month**; on gpt-oss-20b, about $5. One address can use at most 60,000 tokens a day, about 17 answers.
+
+## 3. Levers, with their measured effect
+
+| Lever | Measured effect | Saving on the bill |
+|---|---|---|
+| **Default model** (`GROQ_CHAT_MODEL`) | gpt-oss-20b costs $0.00051 per answer against qwen's $0.00327 | **84%** by switching qwen → 20b; quality on the smoke eval must be checked first |
+| **Model routing** (`MODEL_ROUTING=auto`) | 34 of 50 eval questions (68%) go to the small model; 4 of 5 multi-hop questions are wrongly sent small | **47%** against all-120b ($0.00088 vs $0.00165); quality comparison not run yet |
+| **Answer cache** (exact match by default) | Hit: 0 tokens, 49 ms, vs 5.7 s for a miss. The safe semantic threshold catches only 2 of 10 paraphrases | Saving = hit rate. Unknown yet on real traffic; repeated questions from recruiters are the likely hits |
+| **Prompt caching** (Groq, gpt-oss models only) | Repeated prompt: 1,792 of 1,884 input tokens cached; prefill 543 ms → 6 ms. Modes now share 2,006 of 2,064 prompt tokens | Cached input is about half price: about **22% of input cost** on 120b when warm. Cache expires after 2 h idle, so at 300 questions a month it is often cold. qwen has no caching |
+| **Context budgets** | Static route capped at 2,000 tokens: recall 0.783 vs 0.793 with about a quarter less context | Small: binds only on questions that pull long sections; most contexts are under 1,000 tokens |
+| **Rate limits and quotas** | 20 requests per 10 min and 60k tokens a day per address; 1M tokens a day overall | Caps the worst case at about $27 a month instead of unbounded |
+| **Shorter system prompt** (not done) | 2,046 tokens on every request, about 70% of a typical input | Trimming a quarter saves about 17% of input cost on every model |
+
+## 4. Plan
+
+1. **Switch the default to gpt-oss-20b** if the smoke eval holds within the 5% drop allowed in CI. Biggest saving, one setting.
+2. **Fix multi-hop detection, then turn on routing** with gpt-oss-120b as the large model, once the graded comparison shows routed quality within 5% of all-large.
+3. **Keep the answer cache on** and watch its hit rate in the Quality tab; turn on semantic matching only if the hit rate is low and wrong hits stay at zero.
+4. **Trim the system prompt**, measuring the eval before and after.
+5. **Keep the global quota** as the budget guard: 1M tokens a day caps a month at about $27 on qwen or $5 on gpt-oss-20b. Lower it if traffic grows and the cost becomes visible.
+
+Expected result: about **$0.15–0.30 a month** at normal traffic and **$1.50–2.60** in a busy month, from about $1 and $10 today.
