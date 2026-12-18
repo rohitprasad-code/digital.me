@@ -78,5 +78,38 @@ services:
       - phoenix_data:/mnt/data
     restart: unless-stopped
 
+  # vLLM: an OpenAI-compatible model server for a Linux host with an NVIDIA GPU
+  # (see docs/serving.md for when it's worth it). Not started by default:
+  #   VLLM_MODEL=Qwen/Qwen2.5-3B-Instruct VLLM_API_KEY=... docker compose --profile gpu up -d vllm
+  # Gated models (Llama) also need HF_TOKEN. Bound to 127.0.0.1; put it behind
+  # the gate before exposing it.
+  vllm:
+    image: vllm/vllm-openai:${VLLM_VERSION:-latest}
+    container_name: digital-me-vllm
+    profiles:
+      - gpu
+    command:
+      - --model=${VLLM_MODEL:-Qwen/Qwen2.5-3B-Instruct}
+      - --max-model-len=${VLLM_MAX_MODEL_LEN:-8192}
+      - --gpu-memory-utilization=0.90
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      # vLLM requires this bearer token on every request when it is set.
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+    ipc: host
+    volumes:
+      - vllm_cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
 volumes:
   phoenix_data:
+  vllm_cache:
