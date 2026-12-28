@@ -55,6 +55,24 @@ VLLM_MODEL=Qwen/Qwen3-4B-Instruct-2507 VLLM_API_KEY=<random> docker compose -f d
 
 It listens on 127.0.0.1:8000 with the OpenAI chat-completions API. It downloads the model on first start (about 8 GB for a 4B model at BF16; Apache-2.0) into the `vllm_cache` volume.
 
+## Which quantization
+
+Llama 3.2 3B on a 16 GB Apple silicon Mac, same settings (`Modelfile.twin`), 20 smoke questions, all answers graded together by gpt-oss-120b:
+
+| | Q4_K_M, Ollama defaults | Q4_K_M, twin settings | Q8_0, twin settings |
+|---|---|---|---|
+| Correct | 16/20 | 15/20 | 16/20 |
+| Faithful | 14/20 | 16/20 | 16/20 |
+| Writing speed | not measured | 34.8 tokens/s | 23.6 tokens/s |
+| Median answer time | 6.8 s | 5.1 s | 6.4 s |
+| Memory at an 8,192 window | - | 3.0 GB | 4.4 GB |
+
+**Default: Q4_K_M.** Q8 was right on one more question, which is within noise for 20 questions, and it costs 1.4 GB more memory and about a third of the speed. All three failed the same four questions, so the limit is the 3B model and the data it is given, not the bits per weight.
+
+Memory by window for the Q4 model: 2.6 GB at 4,096, 3.0 GB at 8,192, 5.9 GB at 32,768. That is about 115 KB a token.
+
+Reproduce: `eval/quant_bench.ts` for speed, `eval/compare_models.ts` for answers and grades.
+
 ## GPU basics
 
 - **VRAM limits the model size:** weights take parameters × bits ÷ 8 (an 8B model is about 16 GB at FP16, about 5 GB at Q4), plus the KV cache, which grows with context length and with the number of requests running together.

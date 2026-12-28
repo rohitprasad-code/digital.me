@@ -6,8 +6,9 @@
 # app stops overriding these values per request.
 FROM llama3.2:3b-instruct-q4_K_M
 
-# The system prompt plus retrieved context is about 3,000-4,500 tokens. Ollama's
-# default window is smaller and silently drops the middle of longer prompts.
+# A first question sends about 3,000-3,500 tokens, before any chat history or
+# answer. Ollama's default window here is 4,096, and it silently drops the middle
+# of longer prompts. 8,192 costs about 0.4 GB more memory.
 PARAMETER num_ctx 8192
 # Low temperature: answers come from retrieved facts, not invention.
 PARAMETER temperature 0.2

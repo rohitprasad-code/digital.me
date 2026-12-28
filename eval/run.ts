@@ -12,7 +12,7 @@
  * A Markdown report goes to stdout and to $GITHUB_STEP_SUMMARY when set.
  */
 import { stripCitations } from "../model/middleware/citations";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { matchesGold, type GoldChunk } from "./gold";
 import { mean, recallAt } from "./metrics";
 import { judge } from "./judge";
@@ -148,6 +148,9 @@ async function main() {
   const recalls: number[] = [];
   const correct: number[] = [];
   const failures: string[] = [];
+  // One row per question; --label <name> saves them under eval/results/runs/.
+  const label = arg("--label");
+  const rows: { id: string; category: string; model: string | null; correct: boolean | null; faithful: boolean | null; reason: string; answer: string }[] = [];
   const infraFailures: string[] = [];
   // Citation accuracy (reported, not gated): how many cited ids were real
   // context chunks, and how many cited chunks came from a gold source.
@@ -190,7 +193,21 @@ async function main() {
     const ok = v.ok && v.data.correct;
     correct.push(ok ? 1 : 0);
     if (!ok) failures.push(`${q.id} [${q.category}] ${q.question}: ${v.ok ? v.data.reason : `judge failed: ${v.error}`}`);
-    console.error(`${q.id} ${a.model} correct=${ok}`);
+    rows.push({
+      id: q.id,
+      category: q.category,
+      model: a.model,
+      correct: v.ok ? v.data.correct : null, // null: the judge failed
+      faithful: v.ok ? v.data.faithful : null,
+      reason: v.ok ? v.data.reason : `judge failed: ${v.error}`,
+      answer: a.answer,
+    });
+    if (label) {
+      // Written after every question, so a run that is cut short keeps its grades.
+      mkdirSync("eval/results/runs", { recursive: true });
+      writeFileSync(`eval/results/runs/${label}.json`, JSON.stringify({ label, set, judge: judgeName, date: new Date().toISOString(), rows }, null, 2));
+    }
+    console.error(`${q.id} ${a.model} correct=${ok} faithful=${v.ok ? v.data.faithful : "?"}`);
     if (pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
   }
 
