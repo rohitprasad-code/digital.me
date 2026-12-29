@@ -38,16 +38,40 @@ body {
 
 /* Dashboard Layout & Animations */
 .main-dashboard-wrap {
-  min-height: 100vh;
   padding: 16px;
   box-sizing: border-box;
 }
 
 @media (min-width: 768px) {
   .main-dashboard-wrap {
-    height: 100vh;
     padding: 24px;
     overflow: hidden;
+  }
+}
+
+/* dvh leaves out a phone browser's address bar, which would cover the message box. */
+.main-dashboard-wrap {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Phones: the sidebar and extras make way for the open tab. */
+@media (max-width: 767px) {
+  .wide-only {
+    display: none !important;
+  }
+
+  .dashboard-tabs {
+    overflow-x: auto;
+  }
+
+  .dashboard-tabs .rt-SegmentedControlRoot {
+    flex-shrink: 0;
+  }
+
+  /* iOS zooms the page into any field with smaller text. */
+  .chat-input .rt-TextAreaInput {
+    font-size: 16px;
   }
 }
 
@@ -85,4 +109,39 @@ body {
 
 .answer-text > :last-child {
   margin-bottom: 0 !important;
+}
+
+/* Chat: messages ease in, the box grows with the text */
+.chat-bubble {
+  animation: chat-in 0.22s ease-out;
+}
+
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-bubble,
+  .animate-pulse {
+    animation: none;
+  }
+}
+
+.chat-input {
+  flex-grow: 1;
+  min-height: 0 !important;
+}
+
+.chat-input .rt-TextAreaInput {
+  field-sizing: content;
+  max-height: 160px;
+}
+
+.chat-to-end {
+  position: absolute !important;
+  right: 16px;
+  bottom: 8px;
 }

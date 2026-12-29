@@ -597,6 +597,15 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
     const lastUserMessage =
       messages.length > 0 ? messages[messages.length - 1].content : "";
 
+    // Kept for the review page. Written in order but not awaited: the answer
+    // shouldn't wait for a database round trip per check.
+    let groundingLog = Promise.resolve();
+    const logGrounding = (text: string, check: { safe: boolean; feedback?: string }) => {
+      groundingLog = groundingLog
+        .then(() => vectorStore.logHallucination(lastUserMessage, text, check.safe, check.feedback))
+        .catch((err) => logger.warn(`Chat /grounding_log: not saved (${describeError(err)})`));
+    };
+
     const onlyGated = (name: string) => toolBelongsTo(name, agentServers);
 
     if (isGroqProvider && agentServers.length > 0) {
@@ -623,12 +632,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
               signal,
             ),
           );
-          await vectorStore.logHallucination(
-            lastUserMessage,
-            agentResponse,
-            grounding.safe,
-            grounding.feedback,
-          );
+          logGrounding(agentResponse, grounding);
           if (!grounding.safe) {
             console.warn(
               `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
@@ -651,12 +655,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
                 signal,
               ),
             );
-            await vectorStore.logHallucination(
-              lastUserMessage,
-              agentResponse,
-              finalGrounding.safe,
-              finalGrounding.feedback,
-            );
+            logGrounding(agentResponse, finalGrounding);
           }
         }
         finalResponseText = agentResponse;
@@ -692,12 +691,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
                 signal,
               ),
             );
-            await vectorStore.logHallucination(
-              lastUserMessage,
-              agentResponse,
-              grounding.safe,
-              grounding.feedback,
-            );
+            logGrounding(agentResponse, grounding);
             if (!grounding.safe) {
               console.warn(
                 `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
@@ -720,12 +714,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
                   signal,
                 ),
               );
-              await vectorStore.logHallucination(
-                lastUserMessage,
-                agentResponse,
-                finalGrounding.safe,
-                finalGrounding.feedback,
-              );
+              logGrounding(agentResponse, finalGrounding);
             }
           }
           finalResponseText = agentResponse;
@@ -763,12 +752,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
               signal,
             ),
           );
-          await vectorStore.logHallucination(
-            lastUserMessage,
-            fallbackResponse,
-            grounding.safe,
-            grounding.feedback,
-          );
+          logGrounding(fallbackResponse, grounding);
           if (!grounding.safe) {
             console.warn(
               `⚠️ Factual grounding violation detected: ${grounding.feedback}. Initiating correction loop...`,
@@ -796,12 +780,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
                 signal,
               ),
             );
-            await vectorStore.logHallucination(
-              lastUserMessage,
-              fallbackResponse,
-              finalGrounding.safe,
-              finalGrounding.feedback,
-            );
+            logGrounding(fallbackResponse, finalGrounding);
           }
         }
         finalResponseText = fallbackResponse;

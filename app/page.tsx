@@ -28,7 +28,6 @@ export default function Dashboard() {
         backgroundColor: "var(--color-background)",
         display: "flex",
         flexDirection: "column",
-        height: "100vh",
         padding: 0,
         overflow: "hidden",
       }}
@@ -60,7 +59,10 @@ export default function Dashboard() {
 
         {/* Unified Global Control Zone */}
         <Flex align="center" gap="4">
-          <ContextSelector mode={mode} setMode={setMode} compact={true} />
+          {/* The chat has its own mode menu, which phones use instead. */}
+          <div className="wide-only">
+            <ContextSelector mode={mode} setMode={setMode} compact={true} />
+          </div>
           
           <Flex
             align="center"
@@ -113,6 +115,7 @@ export default function Dashboard() {
       <Flex style={{ flexGrow: 1, minHeight: 0, width: "100%" }}>
         {/* Left Column: SideNavBar */}
         <Box
+          className="wide-only"
           width="320px"
           style={{
             flexShrink: 0,
@@ -139,6 +142,7 @@ export default function Dashboard() {
         <Box
           style={{
             flexGrow: 1,
+            minWidth: 0,
             minHeight: 0,
             display: "flex",
             flexDirection: "column",
@@ -150,6 +154,7 @@ export default function Dashboard() {
             align="center"
             justify="between"
             px="4"
+            className="dashboard-tabs"
             style={{
               height: "56px",
               borderBottom: "1px solid var(--gray-4)",
@@ -170,7 +175,7 @@ export default function Dashboard() {
               <SegmentedControl.Item value="settings">⚙️ Settings</SegmentedControl.Item>
             </SegmentedControl.Root>
 
-            <Flex align="center" gap="2">
+            <Flex align="center" gap="2" className="wide-only">
               <span
                 style={{
                   fontSize: "11px",
@@ -189,12 +194,12 @@ export default function Dashboard() {
 
           {/* Tab Contents */}
           <Box
+            m={{ initial: "2", md: "4" }}
             style={{
               flexGrow: 1,
               display: "flex",
               flexDirection: "column",
               minHeight: 0,
-              margin: "16px",
             }}
           >
             <Box style={{ display: activeTab === "chat" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
