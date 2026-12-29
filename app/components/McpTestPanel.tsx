@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Flex, Text, Box, Button, Heading, Badge, Card } from "@radix-ui/themes";
 import { PlayIcon } from "@radix-ui/react-icons";
-import { adminRequest } from "./admin_fetch";
+import { adminRequest, viewerHeaders } from "./admin_fetch";
 
 interface McpPropertySchema {
   type?: string;
@@ -46,7 +46,7 @@ export function McpTestPanel() {
   useEffect(() => {
     const fetchTools = async () => {
       try {
-        const response = await fetch("/api/mcp");
+        const response = await fetch("/api/mcp", { headers: viewerHeaders() });
         const data = await response.json();
         if (data.tools) {
           setTools(data.tools);

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Flex, IconButton, SegmentedControl, Switch, Text, TextArea, TextField } from "@radix-ui/themes";
 import { PlusIcon, TrashIcon } from "@radix-ui/react-icons";
-import { adminRequest } from "../admin_fetch";
+import { adminRequest, viewerHeaders } from "../admin_fetch";
 import { Field, Status, readError } from "./shared";
 
 type Server = Record<string, unknown> & {
@@ -39,7 +39,7 @@ export function McpSettings() {
 
   const loadStatus = async () => {
     try {
-      const res = await fetch("/api/mcp");
+      const res = await fetch("/api/mcp", { headers: viewerHeaders() });
       const data = await res.json();
       setStatus(Object.fromEntries((data.servers ?? []).map((s: { name: string; status: string }) => [s.name, s.status])));
     } catch {

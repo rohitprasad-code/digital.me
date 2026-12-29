@@ -7,6 +7,7 @@ import {
   GlobeIcon,
   ActivityLogIcon,
 } from "@radix-ui/react-icons";
+import { viewerHeaders } from "./admin_fetch";
 
 interface McpServerStatus {
   name: string;
@@ -21,7 +22,7 @@ export function IntegrationStatus() {
   useEffect(() => {
     const fetchStatus = async () => {
       try {
-        const response = await fetch("/api/mcp");
+        const response = await fetch("/api/mcp", { headers: viewerHeaders() });
         const data = await response.json();
         if (data.servers) {
           setServers(data.servers);

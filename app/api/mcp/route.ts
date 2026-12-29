@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { isAdminRequest } from "@/utils/admin_auth";
-import { initializeMcpTools, allToolDefinitions, TOOL_MAP, isInitialized, mcpManager } from "@/model/registry/tools";
+import { initializeAllMcpTools, allToolDefinitions, TOOL_MAP, isInitialized, mcpManager } from "@/model/registry/tools";
 import { logger } from "@/utils/logger";
 import { enabledMcpServers } from "@/utils/workspace";
 
@@ -8,9 +8,7 @@ export async function GET(req: NextRequest) {
   // Visitors don't need to know which apps are connected, or start them.
   if (!isAdminRequest(req)) return Response.json({ initialized: false, totalTools: 0, tools: [], servers: [] });
   try {
-    if (!isInitialized) {
-      await initializeMcpTools();
-    }
+    await initializeAllMcpTools();
 
     const tools = allToolDefinitions.map(t => ({
       name: t.name,
@@ -64,9 +62,7 @@ export async function POST(req: NextRequest) {
     return new Response(JSON.stringify({ error: "Owner only" }), { status: 403, headers: { "Content-Type": "application/json" } });
   }
   try {
-    if (!isInitialized) {
-      await initializeMcpTools();
-    }
+    await initializeAllMcpTools();
 
     const body = await req.json();
     const { toolName, arguments: toolArgs } = body;

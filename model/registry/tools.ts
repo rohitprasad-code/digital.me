@@ -15,6 +15,7 @@ export const TOOL_MAP: Record<
 
 export const toolSchemas: Record<string, unknown>[] = [];
 export let isInitialized = false;
+let allServersStart: Promise<void> | null = null;
 
 /**
  * Closes every MCP client and forgets their tools, so the next request
@@ -24,9 +25,19 @@ export async function reloadMcpTools() {
   await mcpManager.close();
   mcpManager.config = null;
   isInitialized = false;
+  allServersStart = null;
   allToolDefinitions.length = 0;
   toolSchemas.length = 0;
   for (const key of Object.keys(TOOL_MAP)) delete TOOL_MAP[key];
+}
+
+/**
+ * Connects every enabled server, once until the next reload. A chat starts only
+ * the servers its question needs (often none) and still sets isInitialized, so
+ * that flag can't tell whether the rest were ever tried.
+ */
+export function initializeAllMcpTools(): Promise<void> {
+  return (allServersStart ??= initializeMcpTools());
 }
 
 export async function initializeMcpTools(relevantServers?: string[]) {
