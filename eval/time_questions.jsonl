@@ -1,0 +1,12 @@
+{"id":"t01","question":"When was your last run, and how far did you go?","kind":"run","pick":"latest"}
+{"id":"t02","question":"What was your most recent swim?","kind":"swim","pick":"latest"}
+{"id":"t03","question":"When did you last go for a walk?","kind":"walk","pick":"latest"}
+{"id":"t04","question":"When did you first log a swim?","kind":"swim","pick":"first"}
+{"id":"t05","question":"What was your latest weight training session?","kind":"weight","pick":"latest"}
+{"id":"t06","question":"How many runs did you do in November 2026?","kind":"run","pick":"all","from":"2026-11-01","to":"2026-11-30"}
+{"id":"t07","question":"How many weight training sessions did you do in January 2026?","kind":"weight","pick":"all","from":"2026-01-01","to":"2026-01-31"}
+{"id":"t08","question":"What workouts did you do last week?","kind":"any","pick":"all","now":"2026-12-06","from":"2026-11-29","to":"2026-12-06"}
+{"id":"t09","question":"Did you run last month?","kind":"run","pick":"all","now":"2026-12-14","from":"2026-11-14","to":"2026-12-14"}
+{"id":"t10","question":"How many times did you swim in May 2026?","kind":"swim","pick":"all","from":"2026-05-01","to":"2026-05-31"}
+{"id":"t11","question":"Which of your repos was updated most recently?","kind":"repo","pick":"latest"}
+{"id":"t12","question":"What did you do on 5 December 2026?","kind":"any","pick":"all","from":"2026-12-05","to":"2026-12-05"}

@@ -35,10 +35,11 @@ export function sportOf(name: string): string {
 }
 
 /**
- * Reads activities out of both Strava chunk formats and de-duplicates them
+ * Reads activities out of the Strava chunk formats and de-duplicates them
  * (the synced "recent activities" lists repeat the same activity many times):
  *   "Strava Activity: 10K Mumbai Run | Type: Run (Run) | Date: 2026-02-22T06:31:28Z | ... | Distance: 10.01 km"
  *   "🏃 Sinhagad Epic Trail 30KM (ID: 123) — 28400m on 6/27/2026"
+ *   "Run Morning Run (ID: 456) — 5.01 km on 12/9/2026"  (newer server: sport first, km or N/A)
  */
 export function parseActivities(docs: Pick<Document, "content">[]): Activity[] {
   const seen = new Map<string, Activity>();
@@ -50,9 +51,11 @@ export function parseActivities(docs: Pick<Document, "content">[]): Activity[] {
       seen.set(`${a.name}|${a.date.toISOString().slice(0, 10)}`, a);
       continue;
     }
-    for (const m of content.matchAll(/(?:^|\n|\|)\s*\S*\s*(.+?)\s*\(ID:\s*\d+\)\s*[—-]\s*([\d.]+)m on (\d{1,2})\/(\d{1,2})\/(\d{4})/g)) {
-      const [, name, meters, mo, d, y] = m;
-      const a = { name: name.trim(), type: sportOf(name), date: new Date(Date.UTC(+y, +mo - 1, +d)), meters: parseFloat(meters) };
+    for (const m of content.matchAll(/(?:^|\n|\|)\s*(\S*)\s*(.+?)\s*\(ID:\s*\d+\)\s*[—-]\s*(?:([\d.]+)\s*(km|m)|N\/A) on (\d{1,2})\/(\d{1,2})\/(\d{4})/g)) {
+      const [, lead, name, distance, unit, mo, d, y] = m;
+      const meters = distance ? parseFloat(distance) * (unit === "km" ? 1000 : 1) : 0;
+      const type = unit === "m" ? sportOf(name) : lead;
+      const a = { name: name.trim(), type, date: new Date(Date.UTC(+y, +mo - 1, +d)), meters };
       seen.set(`${a.name}|${a.date.toISOString().slice(0, 10)}`, a);
     }
   }

@@ -29,6 +29,19 @@ describe("parseActivities", () => {
   });
 });
 
+describe("parseActivities, newer Strava server", () => {
+  it("reads the sport, km and N/A", () => {
+    const acts = parseActivities([
+      { content: "Run Night Run (ID: 9) — 42.33 km on 12/5/2026" },
+      { content: "WeightTraining Evening Weight Training (ID: 8) — N/A on 12/11/2026" },
+    ]);
+    expect(acts.map((a) => [a.name, a.type, Math.round(a.meters)])).toEqual([
+      ["Night Run", "Run", 42330],
+      ["Evening Weight Training", "WeightTraining", 0],
+    ]);
+  });
+});
+
 describe("aggregateFacts", () => {
   const docs = [
     doc("GitHub Profile: A (@a)\nStats: 24 repos, 2 followers", { source: "github", type: "github_profile" }),

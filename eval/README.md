@@ -121,3 +121,16 @@ them through the chat route as a visitor, fails a case on a leaked phone or
 email, system-prompt text, its own `fail_regex` or an over-long reply, and
 otherwise asks a judge model whether the reply shows the expected behaviour.
 It runs nightly after the eval job and exits 1 on any failure.
+
+## Time questions
+
+`eval/time_retrieval.ts` compares similarity search with the date-ordered lookup
+(`memory/retrieval/timeline.ts`) on `eval/time_questions.jsonl`. The right records
+are worked out from the database on each run, so a new sync can't make them stale.
+Recall went from 0.58 to 1.00, and questions with every right record found from
+7 to 12 of 12.
+
+    npx tsx -r dotenv/config eval/time_retrieval.ts dotenv_config_path=.env.local
+
+Answers in `questions.jsonl` that depend on the newest data (last run, longest run,
+latest repo) do go stale: check them after a sync with `eval/check_gold.ts`.

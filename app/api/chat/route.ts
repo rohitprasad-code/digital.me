@@ -46,6 +46,7 @@ import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldMo
 import { wantsEvents } from "@/utils/chat_events";
 import { eventResponse } from "@/utils/event_response";
 import { status } from "@/utils/status_events";
+import { searchTimeline, todayNote } from "@/memory/retrieval/timeline";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -328,9 +329,12 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
           const range = targetCategory === "dynamic" ? router.dateRange(searchQuery) : null;
           if (range) logger.log(`Router /date: ${range.label}`);
 
+          // "My last run", "swims in May": picked by date, not similarity.
+          let timelineNote = todayNote(searchQuery);
+
           if (!isConversational && !isPurePresence) {
             status("Searching my memory…");
-            dbSearchPromise = withSpan("retrieval", { "retrieval.category": targetCategory, "retrieval.k": 10, "openinference.span.kind": "RETRIEVER", "input.value": searchQuery }, () => vectorStore
+            const similar = () => withSpan("retrieval", { "retrieval.category": targetCategory, "retrieval.k": 10, "openinference.span.kind": "RETRIEVER", "input.value": searchQuery }, () => vectorStore
               .search(searchQuery, 10, {
                 category: targetCategory,
                 viewer,
@@ -343,6 +347,13 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
                   ? vectorStore.search(searchQuery, 10, { category: targetCategory, viewer })
                   : r,
               ));
+            dbSearchPromise = withSpan("retrieval.timeline", {}, async (span) => {
+              const found = await searchTimeline(vectorStore, searchQuery, viewer);
+              span.set({ "retrieval.timeline": found?.results.length ?? 0 });
+              if (found) logger.log(`Chat /timeline: ${found.results.length} record(s) by date`);
+              if (found) timelineNote = found.note;
+              return found?.results ?? null;
+            }).then((found) => found ?? similar());
           }
 
           if (targetCategory === "dynamic") {
@@ -445,6 +456,11 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
               );
             }
             chunks.push(...kept);
+            if (timelineNote) {
+              const id = `c${kept.length + 1}`;
+              chunks.push({ id, source: "timeline", content: timelineNote });
+              sources.set(id, { source: "timeline", section: "Dates" });
+            }
             Object.assign(retrievalInfo, { found: results.length, kept: kept.length, topScore: results[0]?.score ?? null });
             rootSpan.set({
               "retrieval.category": targetCategory,
@@ -801,7 +817,9 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
     finalResponseText = citations.text;
     if (citations.invalid.length) logger.log(`Chat /citations: removed invented ${citations.invalid.join(", ")}`);
     if (citations.uncited.length) logger.log(`Chat /citations: ${citations.uncited.length} sentence(s) without a citation`);
-    const citedSources = citations.cited.map((id) => ({ id, ...sources.get(id)! }));
+    const citedSources = citations.cited
+      .map((id) => ({ id, ...sources.get(id)! }))
+      .filter((s) => s.source !== "timeline"); // the note about dates isn't a source to show
 
     // Last check before anyone sees it: no secrets for anyone, and no contact
     // details or blocklisted private facts for anyone but the owner.
