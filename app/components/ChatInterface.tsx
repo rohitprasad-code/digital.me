@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { AnswerFeedback } from "./AnswerFeedback";
+import { AnswerText } from "./AnswerText";
 import {
   ScrollArea,
   TextField,
@@ -293,10 +294,14 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                   }}
                 >
                   <Text
+                    as="div"
                     size="2"
-                    style={{ whiteSpace: "pre-wrap", lineHeight: "1.5" }}
+                    style={{
+                      whiteSpace: msg.role === "assistant" ? undefined : "pre-wrap",
+                      lineHeight: "1.5",
+                    }}
                   >
-                    {msg.content}
+                    {msg.role === "assistant" ? <AnswerText text={msg.content} /> : msg.content}
                   </Text>
                   {msg.sources && msg.sources.length > 0 && (
                     <Flex gap="1" wrap="wrap" mt="2" align="center">

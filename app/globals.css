@@ -77,3 +77,12 @@ body {
   border-color: rgba(99, 102, 241, 0.3) !important;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4) !important;
 }
+
+/* The chat bubble has its own padding, so an answer's outer margins go. */
+.answer-text > :first-child {
+  margin-top: 0 !important;
+}
+
+.answer-text > :last-child {
+  margin-bottom: 0 !important;
+}
