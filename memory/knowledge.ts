@@ -4,7 +4,7 @@ import { VectorStore } from "./vector_store/index";
 import { EmbeddingPipeline } from "../jobs/embedding_pipeline";
 import { determineFileRole } from "./data_processing/directory_crawler";
 import { JsonParser } from "./data_processing/parsers/json_parser";
-import { PdfParser } from "./data_processing/parsers/pdf_parser";
+import { loadPdfLibrary, PdfParser } from "./data_processing/parsers/pdf_parser";
 import { TextParser } from "./data_processing/parsers/text_parser";
 import { HtmlParser } from "./data_processing/parsers/html_parser";
 
@@ -31,6 +31,8 @@ export async function ingestFile(filePath: string, pipeline: EmbeddingPipeline):
 
 /** Ingests a single file right away, outside a full sync (used after an upload or a link fetch). */
 export async function ingestNow(filePath: string): Promise<boolean> {
+  // The parser logs its errors and moves on; an upload should say it failed.
+  if (determineFileRole(filePath) === "pdf") await loadPdfLibrary();
   const vectorStore = new VectorStore();
   await vectorStore.load();
   const ok = await ingestFile(filePath, new EmbeddingPipeline(vectorStore));

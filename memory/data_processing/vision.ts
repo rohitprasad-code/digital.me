@@ -11,7 +11,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { PDFParse } from "pdf-parse";
+import type { PDFParse } from "pdf-parse";
 import { contactEntries, stripEntries } from "../../model/middleware/output_filter";
 import { readPageImage } from "../../model/providers/gemini/vision";
 import { log } from "../../utils/logger";
