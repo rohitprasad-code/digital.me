@@ -5,7 +5,7 @@ This document provides comprehensive instructions on how to run the Digital Me p
 ## 1. Local Development (Node.js & Ollama)
 
 ### Prerequisites
-- Node.js (v18+)
+- Node.js (v22+)
 - Ollama installed locally
 
 ### Steps
@@ -70,7 +70,7 @@ Run the app inside an isolated container using Groq as the cloud LLM provider.
 Expose your Docker instance to the internet — no port forwarding or static IP needed.
 
 1. Create a tunnel at [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) → **Networks** → **Tunnels**.
-2. Copy the tunnel token into `docker-compose.yml` (under the `digital-me-gate-tunnel` service).
+2. Put the tunnel token in `docker/.env.docker` as `TUNNEL_TOKEN` (never in `docker-compose.yml`, which is committed).
 3. Add a public hostname in the Cloudflare dashboard:
    - **Subdomain**: e.g. `digital`
    - **Domain**: e.g. `rohitprasad.dev`
@@ -110,4 +110,32 @@ You can run the full Digital Me backend (API and Ollama) on an Android phone usi
 7. (Optional) Expose server globally using `cloudflared tunnel --url http://localhost:7001`.
 
 ---
+
+---
+
+## Going live
+
+The public version is this container behind a tunnel, with Neon for storage and a cloud model provider, so nothing depends on a local Ollama.
+
+1. In `docker/.env.docker` set `DATABASE_URL`, `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `GEMINI_API_KEY` (embeddings and backup) and a long random `ADMIN_TOKEN`. The file is gitignored.
+2. Build and start: `docker compose -f docker/docker-compose.yml up -d --build digital-me`
+3. Health: `curl localhost:7001/api/health` should say `"status":"ok"`. `degraded` means the preferred provider is down or its key is wrong and a backup is answering; `down` returns 503.
+4. Exposure: `npx tsx scripts/check_public.ts http://localhost:7001` must report no problems.
+5. Start the tunnel, then run step 4 again against the public address.
+6. Uptime: set the repository variable `LIVE_URL` and `.github/workflows/uptime.yml` checks health and exposure every 30 minutes. GitHub emails you when it fails.
+
+An old container keeps running old code. Rebuild after every security fix, not only after features.
+
+## When something goes wrong
+
+| Problem | What happens | What to do |
+|---|---|---|
+| Preferred provider is down | The next provider with a key answers; health says `degraded` | Nothing urgent |
+| All providers are down | Chat returns "busy, try again" (503), health `down` | Check keys and quotas |
+| Database is down | Health `down` | Check Neon's status |
+| Bad prompt variant | | Unset `PROMPT_VARIANT` and restart |
+| Bad release | | Tag the running image before each deploy (`docker tag debugger612/digital-me:latest digital-me:previous`) and start that tag again |
+| Bad embedding model | | `scripts/index_snapshot.ts restore <file> --apply`, put the old model name back, restart |
+
+Before changing the embedding model, run `npx tsx -r dotenv/config scripts/index_snapshot.ts save dotenv_config_path=.env.local`. Vectors from two models can't be compared, so the vectors and the setting must change together.
 

@@ -1,118 +1,93 @@
 # Digital Me
 
-Digital Me is an AI-powered personal digital twin. It's designed to ingest your personal data (resume, GitHub activity, etc.) and use a local LLM (via Ollama) to answer questions as if it were you.
+An AI twin that answers questions about you, as you, from your own resume, repos, activities and notes. It cites its sources, says so when it doesn't know, and keeps private things private. One owner per install: clone it, add your data in Settings, and it's yours.
 
-## Features
+## How it works
 
-| Category                      | Details                                                                                                          |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **RAG Pipeline**              | Retrieval-Augmented Generation grounded in your personal data for accurate, contextual answers                   |
-| **Smart Memory Router**       | Keyword & LLM-based query classification across Static, Dynamic, and Conversational memory types                 |
-| **Structure-Aware Ingestion** | Two-stage document pipeline — parses PDFs & text into structured sections, then chunks with configurable overlap |
-| **Multi-Source Data**         | Resume (PDF), `me.json` identity config, GitHub (profile + repos + commits), Strava (activities)                 |
-| **CLI Interface**             | `chat` and `ingest` commands powered by [Commander](https://github.com/tj/commander.js)                          |
-| **Next.js API**               | RESTful chat endpoint with full RAG orchestration                                                                |
-| **100% Local**                | Powered by Ollama (Llama 3) — your data never leaves your machine                                                |
+```mermaid
+flowchart LR
+  subgraph Sources
+    A[Resume, files, links] --> P[Parse, strip contacts, chunk]
+    B[GitHub, Strava, notes over MCP] --> P
+  end
+  P --> E[Embed: Gemini] --> V[(Postgres + pgvector)]
 
-## 🏗️ Architecture
-
-```
-┌──────────────┐     ┌──────────────┐     ┌──────────────────┐
-│   CLI Chat   │────▶│  Next.js API │────▶│   Ollama (LLM)   │
-└──────────────┘     └─────┬────────┘     └──────────────────┘
-                           │                       ▲
-                           ▼                       │
-                    ┌──────────────┐         ┌─────┴───────┐
-                    │ Memory Router│────────▶│ Vector Store│
-                    └──────┬───────┘         └─────┬───────┘
-                           │                       ▲
-              ┌────────────┼────────────┐          │
-              ▼            ▼            ▼          │
-        ┌──────────┐ ┌──────────┐ ┌──────────┐     │
-        │  Static  │ │ Dynamic  │ │ Conversa-│     │
-        │  Memory  │ │  Memory  │ │  tional  │     │
-        └──────────┘ └──────────┘ └──────────┘     │
-              │            │                       │
-              ▼            ▼                       │
-        ┌──────────┐ ┌──────────┐                  │
-        │Resume/PDF│ │ GitHub   │                  │
-        │ me.json  │ │ Strava   │──────────────────┘
-        └──────────┘ └──────────┘
+  Q[Question, typed or spoken] --> L[Rate limit, size, moderation]
+  L --> R{Route}
+  R -->|repeat question| C[(Answer cache)]
+  R -->|time question| T[Filter and sort by date]
+  R -->|stored facts| H[Hybrid search]
+  R -->|live data| G[Agent loop with MCP tools]
+  V --> T & H
+  T & H & G --> M[LLM: Groq, Gemini, Claude or Ollama]
+  M --> K[Grounding check, citations, privacy filter] --> O[Answer with sources]
+  O -.-> X[Traces, quality metrics, feedback]
 ```
 
-## 📁 Project Structure
+| Part | Where |
+|---|---|
+| Chat endpoint and orchestration | `app/api/chat/route.ts` |
+| Ingestion, chunking, embeddings | `memory/ingest.ts`, `memory/data_processing/`, `jobs/embedding_pipeline.ts` |
+| Search, dates, routing, cache | `memory/vector_store/`, `memory/retrieval/`, `memory/router.ts`, `memory/answer_cache.ts` |
+| Prompts, variants, providers | `model/prompts/`, `model/providers/` |
+| Agent loop and tools | `model/agents/`, `model/registry/`, `mcp_servers/` |
+| Guardrails | `model/middleware/`, `utils/rate_limit.ts`, `utils/untrusted.ts` |
+| Evals | `eval/` ([guide](eval/README.md)) |
 
-```
-digital-me/
-├── app/
-│   ├── api/              # Next.js API Route Handlers (chat, report, mcp, models)
-│   │   ├── chat/route.ts     # Chat completion + RAG orchestration
-│   │   └── report/route.ts   # Report retrieval & generation
-│   ├── components/       # Frontend UI components (ChatInterface, WeeklyReport, etc.)
-│   ├── globals.css       # Global styles (Tailwind CSS)
-│   ├── layout.tsx        # App layout
-│   └── page.tsx          # Main application page
-├── cli/
-│   ├── index.ts          # CLI entrypoint (Commander)
-│   └── chat.ts           # Interactive chat session
-├── memory/
-│   ├── ingest.ts         # Orchestrates dynamic MCP-based ingestion pipeline
-│   ├── router.ts         # MemoryRouter — routes queries by type
-│   ├── vector_store/     # Embedding storage & cosine similarity search (JSON vector store)
-│   └── data_processing/  # Document parsing (PDF, JSON, HTML, Text) & chunking
-│       └── parsers/      # Parsers for PDF, Markdown, JSON and HTML
-├── model/
-│   ├── agents/           # Specialized agents (Groq agent, Semantic Router, JSON agent)
-│   ├── middleware/       # LLM provider middleware (caching, rate limiting, logging)
-│   ├── providers/        # LLM providers (Ollama, Gemini, Groq, GPT)
-│   └── prompts/          # System prompts & prompt templates
-├── public/               # Raw static data sources
-│   ├── codes/            # Structured config (e.g., me.json, router_config.json)
-│   └── documents/        # Legacy uploads (read by ingest, not served); new ones go to workspace/knowledge
-└── scripts/
-    └── dev-cli.js        # Dev helper for CLI execution
-```
+## Results
 
-## 📋 Prerequisites
+Measured on this repo's own test sets. They are small (50 questions), so read them as direction rather than precision.
 
-- **Node.js** v18+
-- **Ollama** installed and running — pull a model:
-  ```bash
-  ollama pull llama3
-  ```
-- **GitHub Token** — a [fine-grained token](https://github.com/settings/personal-access-tokens/new), read-only: *Public repositories* (or only the repos you choose), Repository permissions → Contents and Metadata **read-only**, no account permissions, with an expiry date. The twin only reads repos and commits.
-- **Strava Token** — API token with read-only scopes: `read`, `activity:read_all` (the twin never writes to Strava, so leave out `activity:write`)
+| | First measured | Now |
+|---|---|---|
+| Right chunk in the top 10 (43 questions) | 57% | 85% |
+| Right records for time questions ("my last run", 12 questions) | 58% by similarity | 100% by date |
+| Follow-up questions, right chunk in the top 10 (10 questions) | 40% | 85% with query rewriting |
+| Correct answers, full set, judged by a second model | not measured | 48 of 50 |
+| Typical answer time, warm | 3.9 s | 2.7 s |
+| Cost per answer, by model | not measured | $0.0005 to $0.0033 |
 
-## 🚀 Getting Started
+## Design decisions
 
-### 1. Clone & Install
+- **Evals before changes.** A change to search, prompts or models stays only if the numbers hold. A reranker was built, measured and dropped: it lowered recall from 82% to 79% and added 6.7 s.
+- **Fix the data first.** The biggest search gains came from one embedding model for everything, deleting empty rows and storing key facts as their own chunks, not from search tricks.
+- **Dates are filtered, not searched.** "Last run" and "in November" mean nothing to similarity search.
+- **Answers are checked before they're shown.** They arrive in one piece after the grounding check; live progress steps cover the wait.
+- **The model never holds your phone or email.** They're removed at ingestion and kept out of the prompt, because a rule not to share them can be talked around.
+- **Mode sets the tone, credentials set the access.** Saying you're a recruiter changes how the twin talks, never what it can retrieve.
+- **Every answer records its versions**: prompt, model, embedding model and index, so a drop in quality can be traced to a change.
+
+More: [cost plan](docs/cost-plan.md), [serving options](docs/serving.md), [credentials](docs/credentials.md), [running and deploying](docs/RUN.md).
+
+## Where your data goes
+
+Everything is stored in your own database and the `workspace/` folder. To answer, the question and the retrieved text go to the model provider you choose, embeddings go to Gemini by default, and voice questions go to Groq to be transcribed. With Ollama for both `LLM_PROVIDER` and `EMBEDDING_PROVIDER`, and no other provider keys set, nothing is sent to a model provider.
+
+## Getting started
+
+You need Node.js 22+, a Postgres database with pgvector ([Neon](docs/NEON_POSTGRES_SETUP.md) works), and a key for one model provider or [Ollama](https://ollama.com).
+
+### 1. Install
 
 ```bash
-git clone https://github.com/yourusername/digital-me.git
+git clone https://github.com/rohitprasad-code/digital.me.git digital-me
 cd digital-me
 npm install
 ```
 
-### 2. Configure Environment
+### 2. Configure
 
-Create a `.env.local` file in the project root:
+Copy `.env.example` to `.env.local`. A minimal setup:
 
 ```env
-# LLM Provider (ollama, gemini, groq, gpt)
-LLM_PROVIDER=ollama
-
-# GitHub MCP server (fine-grained, read-only)
-GITHUB_PERSONAL_ACCESS_TOKEN=your_github_token
-
-# Strava MCP server (scopes: read, activity:read_all)
-STRAVA_ACCESS_TOKEN=your_strava_token
-STRAVA_REFRESH_TOKEN=your_strava_refresh_token
-STRAVA_CLIENT_SECRET=your_strava_client_secret
-
-# Optional: Override API URL
-# e.g.:
-# DIGITAL_ME_API_URL=http://localhost:7001/api
+DATABASE_URL=postgres://...
+LLM_PROVIDER=groq
+GROQ_API_KEY=...
+EMBEDDING_PROVIDER=gemini
+GEMINI_API_KEY=...
 ```
+
+GitHub and Strava are optional. Use a fine-grained, read-only GitHub token, and only `read` and `activity:read_all` for Strava; the twin never writes to either.
 
 ### 3. First-run setup
 
@@ -139,39 +114,26 @@ Uploaded documents go to `workspace/knowledge/`, which is never served by URL. O
 ### 4. Run
 
 ```bash
-# Terminal 1 — Start the API server
-npm run dev
-
-# Terminal 2 — Ingest your data into the vector store
-npm run cli ingest
-
-# Terminal 3 — Run the scheduler
-npm run scheduler
-
-# Terminal 4 — Start chatting with your digital twin
-npm run cli chat
+npm run cli ingest   # load your data
+npm run dev          # http://localhost:7001
+npm run scheduler    # optional: regular syncs, reports and quality checks
 ```
 
-## 🧰 Available Scripts
+## Evals
 
-| Script               | Description                                   |
-| -------------------- | --------------------------------------------- |
-| `npm run dev`        | Start the Next.js dev server                  |
-| `npm run build`      | Production build                              |
-| `npm run start`      | Start production server                       |
-| `npm run cli ingest` | Ingest all data sources into the vector store |
-| `npm run cli sync`   | Sync latest changes into vector store         |
-| `npm run cli chat`   | Launch the interactive chat CLI               |
-| `npm run test`       | Run tests with Vitest                         |
-| `npm run lint`       | Lint with ESLint                              |
-| `npm run scheduler`  | Run the scheduler                             |
+```bash
+npm run eval:smoke      # 20 questions, about 30 minutes on Groq's free tier
+npm run eval            # all 50
+npm run eval:redteam    # prompt injection, privacy and jailbreak attempts
+npx vitest run          # unit tests
+```
 
-## 🔮 Roadmap
+GitHub Actions runs the smoke set on changes to the model, memory or chat code, the full set nightly, and the tests on every push. Release images are built only after the tests, smoke eval and red-team suite pass.
 
-- [x] **More Integrations** — LinkedIn, Instagram, Google Fit
-- [ ] **Dynamic Modes** — Intent-based persona switching (Recruiter vs. Friend mode)
-- [ ] **Rich Responses** — Serve visual UI components (GitHub stats, heatmaps, activity charts)
-- [ ] **Hardware Integration** — ESP32 sensors for live status, room presence & ambient interaction
-- [ ] **Voice Interface** — Conversational voice input/output
-- [ ] **On-Device Inference** — Run smaller models directly on edge hardware
-- [ ] **Agent Scheduling** — Automated periodic data refresh & proactive notifications
+## Before you put it online
+
+```bash
+npx tsx scripts/check_public.ts http://localhost:7001
+```
+
+It requests every private path without logging in and fails if anything answers. Set `ADMIN_TOKEN` first. The full checklist, rollback steps and uptime checks are in [docs/RUN.md](docs/RUN.md).
