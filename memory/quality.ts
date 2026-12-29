@@ -11,6 +11,15 @@ import fs from "fs";
 import path from "path";
 import { redact } from "../utils/redact";
 
+/** What produced an answer, so a change in quality can be traced to a change in one of these. */
+export interface Versions {
+  prompt: string;
+  model: string;
+  embed: string;
+  /** Row count and newest update time of the memory index. */
+  index: string | null;
+}
+
 export interface AnswerEvent {
   type: "answer";
   ts: number;
@@ -31,6 +40,8 @@ export interface AnswerEvent {
   question: string;
   answer: string;
   context: string;
+  /** Missing on answers recorded before versions were kept. */
+  versions?: Versions;
 }
 export interface FeedbackEvent { type: "feedback"; ts: number; traceId: string; rating: "up" | "down" }
 export interface JudgeEvent { type: "judge"; ts: number; traceId: string; faithful: boolean; answered: boolean; reason: string; judge: string }
@@ -197,4 +208,57 @@ export function summarize(events: QualityEvent[]): { days: DayStats[]; total: Da
   }
   const days = [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([d, list]) => stats(d, list));
   return { days, total: stats("all", [...answers.values()]) };
+}
+
+/** "core@v8+direct#1a2b3c4d" -> "core@v8+direct": the hash differs per mode and profile. */
+export const armOf = (promptVersion: string) => promptVersion.split("#")[0];
+
+/** 95% Wilson interval for a rate; honest about small samples, unlike the plain percentage. */
+export function wilson(ups: number, n: number): [number, number] | null {
+  if (!n) return null;
+  const z = 1.96;
+  const p = ups / n;
+  const mid = p + (z * z) / (2 * n);
+  const half = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
+  const d = 1 + (z * z) / n;
+  return [Math.max(0, (mid - half) / d), Math.min(1, (mid + half) / d)];
+}
+
+export interface ArmStats {
+  prompt: string;
+  answers: number;
+  votes: number;
+  upRate: number | null;
+  upRange: [number, number] | null;
+  idkRate: number | null;
+  p50LatencyMs: number | null;
+  avgTokens: number | null;
+}
+
+/** Quality per prompt version and variant, most used first. Cached answers count for latency and votes alike. */
+export function compareArms(events: QualityEvent[]): ArmStats[] {
+  const votes = new Map<string, "up" | "down">();
+  for (const e of events) if (e.type === "feedback" && !votes.has(e.traceId)) votes.set(e.traceId, e.rating);
+  const arms = new Map<string, AnswerEvent[]>();
+  for (const e of events) {
+    if (e.type !== "answer") continue;
+    const arm = e.versions ? armOf(e.versions.prompt) : "(not recorded)";
+    arms.set(arm, [...(arms.get(arm) ?? []), e]);
+  }
+  return [...arms.entries()]
+    .map(([prompt, list]) => {
+      const v = list.map((a) => votes.get(a.traceId)).filter(Boolean);
+      const ups = v.filter((x) => x === "up").length;
+      return {
+        prompt,
+        answers: list.length,
+        votes: v.length,
+        upRate: rate(ups, v.length),
+        upRange: wilson(ups, v.length),
+        idkRate: rate(list.filter((a) => a.idk).length, list.length),
+        p50LatencyMs: percentile(list.map((a) => a.latencyMs), 50),
+        avgTokens: avg(list.map((a) => a.inputTokens + a.outputTokens)),
+      };
+    })
+    .sort((a, b) => b.answers - a.answers);
 }

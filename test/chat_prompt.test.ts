@@ -17,7 +17,7 @@ describe("buildPrompt", () => {
         { role: "user", content: "Where do you work?" },
       ],
     });
-    expect(out.version).toBe(PROMPT_VERSION);
+    expect(out.version.startsWith(`${PROMPT_VERSION}#`)).toBe(true);
     expect(out.messages).toMatchSnapshot();
   });
 

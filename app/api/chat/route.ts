@@ -4,7 +4,7 @@ import { trackModelUsed, describeModelUsed, type ModelUsed } from "@/model/provi
 import { ContextMode, isValidMode } from "@/model/prompts/core";
 import {
   buildPrompt,
-  PROMPT_VERSION,
+  promptVersion,
   formatContext,
   type ChatTurn,
   type PromptChunk,
@@ -41,7 +41,8 @@ import { checkInputLimits } from "@/model/middleware/input_limits";
 import { chooseTier, routingMode, tierModel } from "@/model/providers/model_tier";
 import { checkLimits, clientIp, limitConfig, recordTokens } from "@/utils/rate_limit";
 import { cacheMode, indexVersion, lookupExact, lookupSimilar, skipReason, store, type CacheScope } from "@/memory/answer_cache";
-import { embedQuery } from "@/model/providers/embeddings";
+import { embedQuery, embeddingModelId } from "@/model/providers/embeddings";
+import { pickVariant } from "@/model/prompts/variants";
 import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
 import { wantsEvents } from "@/utils/chat_events";
 import { eventResponse } from "@/utils/event_response";
@@ -121,6 +122,10 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
     // before any work is done.
     const limits = limitConfig();
     const limitKey = limits.enabled && viewer !== "owner" ? clientIp(req.headers) : null;
+    // The owner can force a variant to try it; everyone else is assigned one.
+    const forced = viewer === "owner" ? req.headers.get("x-prompt-variant") : null;
+    const indexAtStart = indexVersion().catch(() => null);
+    const promptVariant = forced ? pickVariant("owner", forced) : pickVariant(clientIp(req.headers));
     if (limitKey) {
       const verdict = await checkLimits(limitKey, limits).catch((e) => {
         logger.warn(`Chat /rate_limit: check failed (${String(e).slice(0, 120)}), request let through`);
@@ -270,7 +275,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
           } else {
             const iv = await indexVersion().catch(() => null);
             if (iv) {
-              const scope: CacheScope = { mode: detectedMode, viewer, promptVersion: PROMPT_VERSION, indexVersion: iv };
+              const scope: CacheScope = { mode: detectedMode, viewer, promptVersion: promptVersion(detectedMode, promptVariant), indexVersion: iv };
               // The exact check needs no embedding. The embedding (for a
               // semantic check, or to store the answer) goes through
               // embedQuery's cache, which retrieval then reuses.
@@ -292,9 +297,10 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
                   traceId, latencyMs: timer.elapsed(), model: hit.model, path: "cache", mode: detectedMode,
                   inputTokens: stats.inputTokens, outputTokens: stats.outputTokens, llmCalls: stats.llmCalls,
                   grounding: "SAFE", retrievalFound: 0, retrievalKept: 0, topScore: null,
+                  versions: { prompt: scope.promptVersion, model: hit.model, embed: embeddingModelId(), index: iv },
                   question: lastMessage.content, answer: hit.answer, context: "",
                 });
-                rootSpan.set({ "output.value": hit.answer, "chat.path": "cache", "chat.model": hit.model });
+                rootSpan.set({ "output.value": hit.answer, "chat.path": "cache", "chat.model": hit.model, "prompt.version": scope.promptVersion, "embedding.model": embeddingModelId(), "index.version": iv });
                 const res = new Response(hit.answer, {
                   headers: {
                     "Content-Type": "text/plain; charset=utf-8",
@@ -525,8 +531,8 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
     const withReasoning = (note?: string) =>
       [reasoningNote, note].filter(Boolean).join("\n\n") || undefined;
     const turnMessages = (note?: string) =>
-      buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: withReasoning(note) }).messages;
-    const prompt = buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: reasoningNote });
+      buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: withReasoning(note), variant: promptVariant }).messages;
+    const prompt = buildPrompt({ mode: detectedMode, chunks, conversation: baseConversation, note: reasoningNote, variant: promptVariant });
     // Every model reply passes through here, so reasoning never reaches the
     // grounding check, the logs or the user.
     let answeredBy: ModelUsed | undefined;
@@ -841,12 +847,15 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
     // The answer is buffered until the grounding check passes, so the first
     // byte reaches the client only now: time-to-first-token equals the total.
     const modelUsed = describeModelUsed(answeredBy);
+    const versions = { prompt: prompt.version, model: modelUsed, embed: embeddingModelId(), index: await indexAtStart };
     rootSpan.set({
       "output.value": finalResponseText,
       "chat.mode": detectedMode,
       "chat.path": agentServers.length ? "agent" : "workflow",
       "chat.model": modelUsed,
       "prompt.version": prompt.version,
+      "embedding.model": versions.embed,
+      "index.version": versions.index ?? "unknown",
     });
     logger.log(`Chat /timing: model=${modelUsed} ${timer.summary()} prompt=${prompt.version}`);
 
@@ -866,6 +875,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
       retrievalFound: retrievalInfo.found,
       retrievalKept: retrievalInfo.kept,
       topScore: retrievalInfo.topScore,
+      versions,
       question: lastUserMessage,
       answer: finalResponseText,
       context: liveToolOutputs.length ? `${contextString}\n\nReal-time Tool Outputs:\n${liveToolOutputs.join("\n")}` : contextString,

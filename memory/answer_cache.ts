@@ -204,8 +204,10 @@ export async function store(
   if (!d || cacheMode() === "off" || !embedding) return;
   try {
     await ensureTable(d, embedding.length);
-    // Entries from an older prompt or index can never match again.
-    await d`DELETE FROM answer_cache WHERE prompt_version <> ${scope.promptVersion} OR index_version <> ${scope.indexVersion}`;
+    // Entries from an older template or index can never match again. Other
+    // modes and variants of the same template can, so they stay.
+    const template = scope.promptVersion.split(/[+#]/)[0];
+    await d`DELETE FROM answer_cache WHERE split_part(split_part(prompt_version, '#', 1), '+', 1) <> ${template} OR index_version <> ${scope.indexVersion}`;
     await d`
       INSERT INTO answer_cache (key, question, embedding, answer, sources, model, mode, viewer, prompt_version, index_version)
       VALUES (${exactKey(question, scope)}, ${question}, ${`[${embedding.join(",")}]`}::vector, ${entry.answer},
