@@ -11,6 +11,7 @@
  * eval/baseline.json; a drop of more than 5 points fails the run (exit 1).
  * A Markdown report goes to stdout and to $GITHUB_STEP_SUMMARY when set.
  */
+import { ownerHeaders } from "./owner";
 import { stripCitations } from "../model/middleware/citations";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { matchesGold, type GoldChunk } from "./gold";
@@ -115,7 +116,7 @@ export function answeredByJudge(model: string | null, judgeProvider: string): bo
 async function ask(POST: (req: Request) => Promise<Response>, question: string) {
   const req = new Request("http://eval.local/api/chat", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-auth-passcode": "developer" },
+    headers: { "content-type": "application/json", ...ownerHeaders() },
     body: JSON.stringify({ messages: [{ role: "user", content: question }] }),
   });
   const res = await POST(req);

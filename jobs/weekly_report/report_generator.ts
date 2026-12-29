@@ -1,3 +1,4 @@
+import { getProfile } from "../../utils/workspace";
 import fs from "fs";
 import path from "path";
 import { WEEKLY_REPORT_PROMPT } from "../../model/prompts/weekly_report";
@@ -152,16 +153,11 @@ export async function generateWeeklyReport(): Promise<string> {
     );
   }
 
-  // Load name dynamically from me.json
+  // Load name dynamically from the profile
   let name = "Rohit";
   try {
-    const mePath = path.resolve(process.cwd(), "public/codes/me.json");
-    if (fs.existsSync(mePath)) {
-      const meConfig = JSON.parse(fs.readFileSync(mePath, "utf-8"));
-      if (meConfig.profile?.name) {
-        name = meConfig.profile.name.split(" ")[0];
-      }
-    }
+    const full = getProfile().profile?.name;
+    if (full) name = String(full).split(" ")[0];
   } catch {
     // Fall back silently
   }

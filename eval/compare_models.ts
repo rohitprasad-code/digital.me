@@ -14,6 +14,7 @@
  *     npx tsx -r dotenv/config eval/compare_models.ts dotenv_config_path=.env.local answer --label q4
  *   npx tsx -r dotenv/config eval/compare_models.ts dotenv_config_path=.env.local grade base q4 q8 [--judge-model openai/gpt-oss-120b]
  */
+import { ownerHeaders } from "./owner";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 import { getEncoding } from "js-tiktoken";
@@ -69,7 +70,7 @@ async function answer() {
     const res = await (POST as unknown as (r: Request) => Promise<Response>)(
       new Request("http://compare.local/api/chat", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...ownerHeaders() },
         body: JSON.stringify({ messages: [{ role: "user", content: q.question }] }),
       }),
     );

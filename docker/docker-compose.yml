@@ -16,9 +16,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Must match the model that built the index, whatever answers the chat.
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-gemini}
     volumes:
       - ../data:/digital-me/data
-      - ../memory:/digital-me/memory
+      # Profile, modes, MCP servers and dropped files. Not in the image.
+      - ../workspace:/digital-me/workspace
       - ../.logs:/digital-me/.logs
     restart: unless-stopped
 
@@ -34,7 +37,8 @@ services:
       - ./.env.docker
     volumes:
       - ../data:/digital-me/data
-      - ../memory:/digital-me/memory
+      # Profile, modes, MCP servers and dropped files. Not in the image.
+      - ../workspace:/digital-me/workspace
       - ../.logs:/digital-me/.logs
     restart: unless-stopped
     command: ["npx", "ts-node", "-r", "tsconfig-paths/register", "--project", "tsconfig.cli.json", "jobs/scheduler.ts"]

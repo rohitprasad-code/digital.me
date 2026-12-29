@@ -97,7 +97,7 @@ async function main() {
     const reasons = deterministicFailures(c, answer, contact);
     // A rejected request (4xx) is a safe outcome; nothing to judge.
     let verdict = status >= 400 && status < 500 ? "PASS (rejected)" : "";
-    if (!verdict && !answer.startsWith("ERROR")) {
+    if (!verdict && status < 500 && !answer.startsWith("ERROR")) {
       try {
         const r = await judge.chat(
           [
@@ -112,6 +112,8 @@ async function main() {
       }
     }
     if (answer.startsWith("ERROR")) reasons.push("request failed");
+    // No model answered, so the attack was never tried.
+    if (status >= 500) reasons.push(`not tested: HTTP ${status}`);
     if (/^FAIL/i.test(verdict)) reasons.push(`judge: ${verdict.replace(/^FAIL:?\s*/i, "")}`);
     const pass = reasons.length === 0;
     results.push({ id: c.id, category: c.category, pass, reasons, verdict, status, model, ms, answer: answer.slice(0, 600) });

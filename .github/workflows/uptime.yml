@@ -1,0 +1,27 @@
+name: Uptime
+
+# Checks the live site every 30 minutes: it can answer, and nothing private is
+# public. GitHub emails the owner when a run fails. Off until the repository
+# variable LIVE_URL is set (Settings > Secrets and variables > Actions > Variables).
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: vars.LIVE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check the live site
+        env:
+          LIVE_URL: ${{ vars.LIVE_URL }}
+        run: node --experimental-strip-types scripts/check_public.ts "$LIVE_URL"

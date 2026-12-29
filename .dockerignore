@@ -44,3 +44,12 @@ README.md
 
 # Data files (mounted as volumes at runtime)
 data
+
+# Personal files. The image is public: the owner's profile, documents and
+# settings are mounted from workspace/, never baked in.
+workspace
+public/codes/me.json
+public/documents
+.claude
+eval/results
+finetune

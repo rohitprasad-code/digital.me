@@ -68,6 +68,8 @@ describe.each(stores)("%s store contract", (name, enabled, make) => {
   beforeAll(async () => {
     if (!enabled) return;
     vi.spyOn(embeddings, "getEmbeddingProvider").mockReturnValue(fakeEmbedder as never);
+    // Search embeds through embedQuery, which calls the real provider directly.
+    vi.spyOn(embeddings, "embedQuery").mockImplementation((text) => fakeEmbedder.embed(text));
     store = await make();
   });
   beforeEach(async () => {

@@ -4,7 +4,9 @@ import { initializeMcpTools, allToolDefinitions, TOOL_MAP, isInitialized, mcpMan
 import { logger } from "@/utils/logger";
 import { enabledMcpServers } from "@/utils/workspace";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // Visitors don't need to know which apps are connected, or start them.
+  if (!isAdminRequest(req)) return Response.json({ initialized: false, totalTools: 0, tools: [], servers: [] });
   try {
     if (!isInitialized) {
       await initializeMcpTools();

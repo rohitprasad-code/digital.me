@@ -16,7 +16,18 @@ env:
 
 
 jobs:
+  # Nothing is published unless the tests, the smoke eval and the red-team
+  # suite pass on this exact commit.
+  test:
+    uses: ./.github/workflows/test.yml
+  eval:
+    uses: ./.github/workflows/eval.yml
+    with:
+      set: smoke
+    secrets: inherit
+
   build:
+    needs: [test, eval]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -69,9 +69,9 @@ USER nextjs
 
 EXPOSE 7001
 
-# Health check — pings the Next.js server
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:7001/ || exit 1
+# Health check: the database and at least one model provider answer
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:7001/api/health || exit 1
 
 # Start the standalone Next.js server
 CMD ["node", "server.js"]
