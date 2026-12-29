@@ -39,3 +39,5 @@ jobs:
         run: for i in $(seq 1 30); do curl -sf http://127.0.0.1:6333/readyz && break; sleep 2; done
       - run: npx tsc --noEmit
       - run: npx vitest run
+      # The only step that catches a file the bundler can't handle.
+      - run: npm run build

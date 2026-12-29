@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   output: "standalone",
+  // Native and worker files that can't be bundled; loaded from node_modules instead.
+  serverExternalPackages: ["@napi-rs/canvas", "pdf-parse", "pdfjs-dist"],
   // Automatically allow all local IPs for development testing across devices
   allowedDevOrigins: ['localhost:3000', ...localIps],
   // public/documents (older uploads) and public/codes (the profile, with contact
