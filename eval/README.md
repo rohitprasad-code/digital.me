@@ -134,3 +134,15 @@ Recall went from 0.58 to 1.00, and questions with every right record found from
 
 Answers in `questions.jsonl` that depend on the newest data (last run, longest run,
 latest repo) do go stale: check them after a sync with `eval/check_gold.ts`.
+
+## Reading PDF pages as pictures
+
+`eval/vision_pages.ts` compares a page's text layer with what a vision model reads from its image:
+
+| Page | Text layer | Vision (Gemini 3.5 Flash-Lite) |
+|---|---|---|
+| Resume, no table | exact, free, 0.3 s | 97% of words (the rest were masked), $0.0020, 8.9 s |
+| Sample marks table | right numbers, but an empty cell disappears and shifts the row | every cell in its column, $0.0008, 6.5 s |
+| The same table as a scan | nothing | every word, $0.0008, 3.2 s |
+
+So `VISION=tables` sends only pages where text lines up in three or more columns, and keeps the result only if every number in it is also in the text layer.

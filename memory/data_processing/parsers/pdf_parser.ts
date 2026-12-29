@@ -4,6 +4,7 @@ import { PDFParse } from "pdf-parse";
 import { log } from "../../../utils/logger";
 import { EmbeddingPipeline } from "../../../jobs/embedding_pipeline";
 import { ingestDocument } from "../document_ingest";
+import { hasTable, pageItems, readPage, reasonForVision, visionMode } from "../vision";
 
 /**
  * Only turns a PDF into text. Working out what the document *is* (resume,
@@ -24,12 +25,25 @@ export function cleanPdfText(text: string): string {
     .trim();
 }
 
-/** The PDF's text, cleaned, with links written in as [text](url). */
+/**
+ * The PDF's text, cleaned, with links written in as [text](url). With VISION
+ * on, pages with tables (or no text) are read as pictures instead.
+ */
 export async function pdfText(buffer: Buffer): Promise<string> {
+  const parser = new PDFParse({ data: buffer });
   // parseHyperlinks writes each link annotation into the text as
   // [text](url), so "Github-Link" keeps the repo it points to.
-  const { text } = await new PDFParse({ data: buffer }).getText({ parseHyperlinks: true });
-  return cleanPdfText(text);
+  const { text, pages } = await parser.getText({ parseHyperlinks: true });
+  const mode = visionMode();
+  if (mode === "off") return cleanPdfText(text);
+
+  const out: string[] = [];
+  for (const page of pages) {
+    const table = hasTable(await pageItems(parser, page.num).catch(() => []));
+    const reason = reasonForVision(page.text.trim().length, table, mode);
+    out.push((reason && (await readPage(parser, page.num, page.text, reason))) || page.text);
+  }
+  return cleanPdfText(out.join("\n\n"));
 }
 
 export class PdfParser {
@@ -39,7 +53,7 @@ export class PdfParser {
       const buffer = await fs.readFile(filePath);
       const text = await pdfText(buffer);
       if (!text.trim()) {
-        // Scanned PDFs are images; they would need OCR.
+        // Scanned PDFs are images; VISION=all reads them.
         log.warn(`${filename}: no text layer found (scanned PDF?), skipped`);
         return;
       }
