@@ -5,7 +5,9 @@ import { isAdminRequest } from "@/utils/admin_auth";
 
 const STATUSES: FactStatus[] = ["pending", "approved", "rejected"];
 
+// Proposed facts quote people's chats: owner only.
 export async function GET(req: NextRequest) {
+  if (!isAdminRequest(req)) return NextResponse.json({ error: "Owner only" }, { status: 403 });
   const status = req.nextUrl.searchParams.get("status") as FactStatus | null;
   const facts = await new FactStore().list(status && STATUSES.includes(status) ? status : undefined);
   return NextResponse.json({ facts: facts.reverse() });

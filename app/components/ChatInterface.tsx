@@ -22,6 +22,7 @@ import { stripCitations } from "@/model/middleware/citations";
 import { EVENT_STREAM_TYPE, readEvents, type ChatSource } from "@/utils/chat_events";
 import { viewerHeaders } from "./admin_fetch";
 import { sourceLabel } from "./source_label";
+import { SpeakButton, VoiceInput } from "./VoiceInput";
 
 type Message = {
   role: "user" | "assistant" | "system";
@@ -34,6 +35,8 @@ type Message = {
   traceId?: string;
   /** The twin didn't have the answer: offer questions it can answer. */
   idk?: boolean;
+  /** The question was asked by voice: read the answer aloud. */
+  spoken?: boolean;
 };
 
 /** Example questions as buttons; a click asks the question. */
@@ -106,7 +109,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     }
   }, [messages, isLoading]);
 
-  const ask = async (question: string) => {
+  const ask = async (question: string, spoken = false) => {
     if (!question.trim() || isLoading) return;
 
     const userMessage: Message = { role: "user", content: question };
@@ -185,6 +188,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
               sources: event.sources,
               traceId: event.traceId,
               idk: event.idk,
+              spoken,
             },
           ]);
         } else {
@@ -262,7 +266,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                 </Text>
               </Box>
             </Flex>
-            {messages.length === 0 && <Starters questions={starters} onPick={ask} />}
+            {messages.length === 0 && <Starters questions={starters} onPick={(q) => void ask(q)} />}
 
             {messages.map((msg, index) => (
               <Flex key={index} justify={msg.role === "user" ? "end" : "start"}>
@@ -311,11 +315,14 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                       <Text size="1" color="gray" as="p" mb="1">
                         Here&apos;s what I can help with:
                       </Text>
-                      <Starters questions={starters.filter((q) => !messages.some((m) => m.content === q))} onPick={ask} />
+                      <Starters questions={starters.filter((q) => !messages.some((m) => m.content === q))} onPick={(q) => void ask(q)} />
                     </Box>
                   )}
                   {msg.role === "assistant" && msg.traceId && !msg.uiOnly && (
-                    <AnswerFeedback key={msg.traceId} traceId={msg.traceId} />
+                    <Flex align="center" gap="3">
+                      <AnswerFeedback key={msg.traceId} traceId={msg.traceId} />
+                      <SpeakButton text={msg.content} auto={msg.spoken} />
+                    </Flex>
                   )}
                 </Box>
               </Flex>
@@ -363,6 +370,11 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
               disabled={isLoading}
             >
               <TextField.Slot pr="1" side="right">
+                <VoiceInput
+                  disabled={isLoading}
+                  onText={(text) => void ask(text, true)}
+                  onError={(message) => setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ ${message}`, uiOnly: true }])}
+                />
                 {isLoading ? (
                   <IconButton
                     size="2"

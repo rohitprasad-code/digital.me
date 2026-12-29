@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Flex, Text, TextArea } from "@radix-ui/themes";
-import { adminFetch } from "./admin_fetch";
+import { adminFetch, viewerHeaders } from "./admin_fetch";
 
 interface Fact {
   id: string;
@@ -21,7 +21,7 @@ export function PendingFacts({ onApproved }: { onApproved?: () => void }) {
 
   const load = async () => {
     try {
-      const res = await fetch("/api/facts?status=pending");
+      const res = await fetch("/api/facts?status=pending", { headers: viewerHeaders() });
       const data = await res.json();
       setFacts(data.facts ?? []);
     } catch (err) {
@@ -32,7 +32,7 @@ export function PendingFacts({ onApproved }: { onApproved?: () => void }) {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch("/api/facts?status=pending");
+        const res = await fetch("/api/facts?status=pending", { headers: viewerHeaders() });
         const data = await res.json();
         setFacts(data.facts ?? []);
       } catch (err) {
