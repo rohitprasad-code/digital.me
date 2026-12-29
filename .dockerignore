@@ -54,3 +54,7 @@ public/documents
 eval/results
 eval/retrieval_top*.md
 finetune
+
+# Git bundles and packed builds
+*.bundle
+*.tgz

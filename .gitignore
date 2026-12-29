@@ -114,3 +114,7 @@ embedded_vectors*.json
 *.sqlite*
 *.key
 *.p12
+
+# Git bundles and the packed phone build
+*.bundle
+*.tgz
