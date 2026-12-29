@@ -1,6 +1,5 @@
 import { withSpan } from "../../utils/tracing";
 import { redact } from "../../utils/redact";
-import { rerank, rerankCandidates } from "../retrieval/rerank";
 import { Document, IVectorStore, VectorSearchFilter } from "./types";
 import { PostgresVectorStore } from "./provider/postgres";
 import { JsonVectorStore } from "./provider/json";
@@ -101,26 +100,24 @@ export class VectorStore implements IVectorStore {
   async search(q: string, l?: number, filter?: VectorSearchFilter): ReturnType<IVectorStore["search"]> {
     logger.log("DB /select");
     const limit = l ?? 3;
-    const candidates = rerankCandidates(limit);
     const viewer: Viewer = filter?.viewer ?? "public";
     const { viewer: _viewer, ...storeFilter } = filter ?? {};
     void _viewer;
-    const want = candidates ?? limit;
-    const results = await withSpan("vector.search", { "retrieval.k": want, "retrieval.category": [filter?.category ?? "all"].flat().join(","), "retrieval.viewer": viewer }, async (span) => {
+    const results = await withSpan("vector.search", { "retrieval.k": limit, "retrieval.category": [filter?.category ?? "all"].flat().join(","), "retrieval.viewer": viewer }, async (span) => {
       // Filter exactly by visibility here, so every backend enforces the same
       // rule. When hidden chunks crowd the top results, fetch more rather than
       // return fewer.
-      let fetchN = want;
+      let fetchN = limit;
       let out: Awaited<ReturnType<IVectorStore["search"]>> = [];
       let hidden = 0;
       for (;;) {
         const raw = await this.store.search(q, fetchN, storeFilter);
         out = raw.filter((r) => canSee(viewer, visibilityOf(r.doc.metadata ?? {})));
         hidden = raw.length - out.length;
-        if (out.length >= want || raw.length < fetchN || fetchN >= MAX_VISIBILITY_FETCH) break;
+        if (out.length >= limit || raw.length < fetchN || fetchN >= MAX_VISIBILITY_FETCH) break;
         fetchN = Math.min(fetchN * 4, MAX_VISIBILITY_FETCH);
       }
-      out = out.slice(0, want);
+      out = out.slice(0, limit);
       span.set({
         "retrieval.hidden": hidden,
         "retrieval.found": out.length,
@@ -130,15 +127,7 @@ export class VectorStore implements IVectorStore {
       return out;
     });
     logger.log("DB /output");
-    if (candidates === null || results.length === 0) return results;
-    logger.log("Rerank /score");
-    const reranked = await withSpan("rerank", { "rerank.candidates": results.length, "rerank.top_k": limit, "openinference.span.kind": "RERANKER" }, async (span) => {
-      const out = await rerank(q, results, limit);
-      span.set({ "rerank.top_score": out[0]?.score, "rerank.kept_ids": out.map((r) => r.doc.id ?? "?").join(",") });
-      return out;
-    });
-    logger.log("Rerank /output");
-    return reranked;
+    return results;
   }
   async save() {
     return this.store.save();
