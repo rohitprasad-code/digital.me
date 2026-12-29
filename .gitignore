@@ -80,3 +80,6 @@ eval/feedback_cases.jsonl
 
 # Fine-tuned model weights (exported from finetune/qlora_colab.ipynb)
 finetune/*.gguf
+
+# Retrieval dumps hold raw personal chunks
+eval/retrieval_top*.md
