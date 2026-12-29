@@ -83,3 +83,6 @@ finetune/*.gguf
 
 # Retrieval dumps hold raw personal chunks
 eval/retrieval_top*.md
+
+# Local Claude Code settings and worktrees
+/.claude/

@@ -5,6 +5,6 @@ import path from "path";
 // that use it (e.g. "@/utils/workspace").
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, ".") } },
-  // Claude Code worktrees under .claude/ hold other checkouts with their own copy of the tests.
-  test: { exclude: [...configDefaults.exclude, ".claude/**"] },
+  // Worktrees under .claude/ and the build output in .next/ hold their own copies of the tests.
+  test: { exclude: [...configDefaults.exclude, ".claude/**", ".next/**"] },
 });
