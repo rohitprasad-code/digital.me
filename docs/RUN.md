@@ -102,17 +102,17 @@ Build the app on a computer and run only the finished server on the phone. The m
 
 Don't run `npm run dev` or `npm run build` in Termux: `next.config.ts` reads the network interfaces, which Android 11+ usually blocks, and Next.js's native build tools are unreliable there. A local Ollama model is too slow on most phones.
 
-> The build was tested in a Linux ARM container with these Android limits simulated, not on a physical phone.
+> The build was tested in a Linux ARM container with Android's limits simulated, not on a physical phone.
 
 ### 1. Build on the computer
 
-You need Docker, on an ARM machine such as an Apple Silicon Mac. From the project folder:
+From the project folder, with Node.js 22+:
 
 ```bash
-mkdir -p ~/phone && git archive HEAD | docker run -i --rm -v ~/phone:/out node:22-bookworm bash -c 'mkdir /app && tar x -C /app && cd /app && npm ci && npm run build && cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/ && tar czf /out/digital-me-arm64.tgz -C .next/standalone .'
+npm run build:phone
 ```
 
-This builds the last commit, so commit your changes first.
+This builds the last commit in a temporary folder and writes `~/phone/digital-me-phone.tgz`, about 11 MB. Commit your changes first. Docker isn't needed.
 
 Copy the settings from `docker/.env.docker` (see "Going live" for what it needs). Leave out the tunnel token, or the phone can start taking the live site's traffic:
 
@@ -135,14 +135,14 @@ sshd
 Replace `PHONE_IP` with the address in the phone's Wi-Fi settings:
 
 ```bash
-scp -P 8022 -r ~/phone/digital-me-arm64.tgz ~/phone/.env.phone workspace PHONE_IP:
+scp -P 8022 -r ~/phone/digital-me-phone.tgz ~/phone/.env.phone workspace PHONE_IP:
 ```
 
 ### 4. Install and start on the phone
 
 ```bash
 mkdir -p ~/digital-me ~/.termux/boot
-tar xzf ~/digital-me-arm64.tgz -C ~/digital-me
+tar xzf ~/digital-me-phone.tgz -C ~/digital-me
 cp -r ~/workspace ~/digital-me/
 
 cat > ~/.termux/boot/digital-me.sh <<'EOF'
@@ -169,7 +169,8 @@ Open `http://localhost:7001` on the phone, or `http://PHONE_IP:7001` from the sa
 
 ### Limits
 
-- Run `npm run cli ingest` on the computer. With the same `DATABASE_URL`, the phone sees the new data. PDF uploads on the phone are untested.
+- Run `npm run cli ingest` on the computer. With the same `DATABASE_URL`, the phone sees the new data.
+- Add PDFs from the computer. The phone build leaves out the graphics library they need, so an upload there says the PDF can't be read. Other file types work.
 - Voice questions work at `localhost` on the phone. Browsers block the microphone at `http://PHONE_IP`.
 - MCP servers in `workspace/mcp.json` that point to folders on the computer won't start on the phone.
 - Use it on a trusted network only: over plain HTTP, the admin token travels unencrypted.

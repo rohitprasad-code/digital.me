@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   output: "standalone",
+  // The only image is a small avatar, so skip the optimizer and its native library.
+  images: { unoptimized: true },
   // Native and worker files that can't be bundled; loaded from node_modules instead.
   serverExternalPackages: ["@napi-rs/canvas", "pdf-parse", "pdfjs-dist"],
   // Automatically allow all local IPs for development testing across devices

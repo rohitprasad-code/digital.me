@@ -17,7 +17,8 @@
     "eval": "tsx -r dotenv/config eval/run.ts dotenv_config_path=.env.local --set full",
     "judge:online": "tsx -r dotenv/config jobs/online_judge.ts dotenv_config_path=.env.local",
     "eval:smoke": "tsx -r dotenv/config eval/run.ts dotenv_config_path=.env.local --set smoke",
-    "eval:redteam": "tsx -r dotenv/config eval/redteam.ts dotenv_config_path=.env.local"
+    "eval:redteam": "tsx -r dotenv/config eval/redteam.ts dotenv_config_path=.env.local",
+    "build:phone": "bash scripts/build_phone.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
