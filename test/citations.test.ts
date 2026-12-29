@@ -24,6 +24,13 @@ describe("checkCitations", () => {
     expect(checkCitations("I don't have that in my records.", ["c1"]).validRate).toBe(1);
   });
 
+  it("reads the bracket styles gpt-oss uses as normal citations", () => {
+    const r = checkCitations("I built digital.me【c2】. I ran 5 km【c1, c3】 in May【c2†L4】.", ["c1", "c2", "c3"]);
+    expect(r.text).toBe("I built digital.me[c2]. I ran 5 km[c1][c3] in May[c2].");
+    expect(r.cited).toEqual(["c2", "c1", "c3"]);
+    expect(checkCitations("See [the docs] and [2].", []).text).toBe("See [the docs] and [2].");
+  });
+
   it("strips markers for display", () => {
     expect(stripCitations("At TCS [c1]. Since 2024 [live].")).toBe("At TCS. Since 2024.");
   });

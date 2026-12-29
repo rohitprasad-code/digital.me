@@ -6,9 +6,11 @@ export interface ModeOption {
   id: string;
   label: string;
   description: string;
+  /** Example questions for an empty chat. */
+  starters: string[];
 }
 
-const FALLBACK: ModeOption[] = [{ id: "default", label: "Auto", description: "" }];
+const FALLBACK: ModeOption[] = [{ id: "default", label: "Auto", description: "", starters: [] }];
 const listeners = new Set<() => void>();
 
 /** Tells every mounted selector to reload, e.g. after modes are edited in Settings. */

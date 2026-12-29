@@ -29,7 +29,18 @@ export function splitSentences(text: string): string[] {
     .filter(Boolean);
 }
 
-export function checkCitations(answer: string, contextIds: Iterable<string>): CitationCheck {
+/**
+ * gpt-oss often writes 【c2】, 【c1, c3】 or 【c2†L1】 instead of [c2]; one form
+ * from here on, or the marker shows up as text and its source is lost.
+ */
+export function normalizeCitations(text: string): string {
+  return text.replace(/[【[]((?:c\d+|live)(?:†[^】\]]*)?(?:\s*[,;]\s*(?:c\d+|live)(?:†[^】\],;]*)?)*)[】\]]/g, (_, ids: string) =>
+    ids.split(/[,;]/).map((id) => `[${id.trim().split("†")[0]}]`).join(""),
+  );
+}
+
+export function checkCitations(rawAnswer: string, contextIds: Iterable<string>): CitationCheck {
+  const answer = normalizeCitations(rawAnswer);
   const known = new Set(contextIds);
   const cited: string[] = [];
   const invalid: string[] = [];

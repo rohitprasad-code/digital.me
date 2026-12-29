@@ -43,6 +43,9 @@ import { checkLimits, clientIp, limitConfig, recordTokens } from "@/utils/rate_l
 import { cacheMode, indexVersion, lookupExact, lookupSimilar, skipReason, store, type CacheScope } from "@/memory/answer_cache";
 import { embedQuery } from "@/model/providers/embeddings";
 import { MODERATION_MODEL, replyFor, describeCategories, moderateInput, shouldModerate } from "@/model/middleware/moderation";
+import { wantsEvents } from "@/utils/chat_events";
+import { eventResponse } from "@/utils/event_response";
+import { status } from "@/utils/status_events";
 import { getEncoding } from "js-tiktoken";
 
 const vectorStore = new VectorStore();
@@ -85,18 +88,27 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!wantsEvents(req.headers.get("accept"))) return answer(req, req.signal);
+  // The UI's stream: progress steps, then the answer. Closing it cancels the work.
+  const closed = new AbortController();
+  return eventResponse(() => answer(req, AbortSignal.any([req.signal, closed.signal])), {
+    isIdk,
+    onCancel: () => closed.abort(),
+  });
+}
+
+async function answer(req: NextRequest, signal: AbortSignal): Promise<Response> {
   // One trace per request; the client sends a session id so a conversation's
   // turns can be grouped. Every step below adds itself as a child span.
   const sessionId = (req.headers.get("x-session-id") || "").slice(0, 64) || undefined;
   return withTrace("chat.request", { "session.id": sessionId, "openinference.span.kind": "CHAIN" }, (span) =>
-    withRequestStats((stats) => handleChat(req, span, stats)),
+    withRequestStats((stats) => handleChat(req, span, stats, signal)),
   );
 }
 
-async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats) {
-  // Fires when the client disconnects (Stop button, closed tab). Every model
-  // call below receives it, so a cancelled request stops spending tokens.
-  const signal = req.signal;
+async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats, signal: AbortSignal): Promise<Response> {
+  // `signal` fires when the client disconnects (Stop button, closed tab). Every
+  // model call below receives it, so a cancelled request stops spending tokens.
   const timer = new StageTimer();
   try {
     // Who is asking decides what can be retrieved and how often they may ask.
@@ -168,6 +180,9 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
       );
     }
 
+    // From here on the request is accepted, so the UI can show progress.
+    status("Reading your question…");
+
     let contextString = "";
     // Retrieved chunks, kept with their ids so answers can cite them later.
     const chunks: PromptChunk[] = [];
@@ -194,7 +209,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
         // user's own words.
         rootSpan.set({ "input.value": lastMessage.content, "chat.turns": messages.length });
         const searchQuery = await withSpan("chat.rewrite", { "openinference.span.kind": "CHAIN" }, async (s) => {
-          const q = await rewriteStandalone(messages, req.signal);
+          const q = await rewriteStandalone(messages, signal);
           s.set({ "input.value": lastMessage.content, "output.value": q, "rewrite.changed": q !== lastMessage.content });
           return q;
         });
@@ -314,6 +329,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
           if (range) logger.log(`Router /date: ${range.label}`);
 
           if (!isConversational && !isPurePresence) {
+            status("Searching my memory…");
             dbSearchPromise = withSpan("retrieval", { "retrieval.category": targetCategory, "retrieval.k": 10, "openinference.span.kind": "RETRIEVER", "input.value": searchQuery }, () => vectorStore
               .search(searchQuery, 10, {
                 category: targetCategory,
@@ -498,8 +514,10 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
     // Every model reply passes through here, so reasoning never reaches the
     // grounding check, the logs or the user.
     let answeredBy: ModelUsed | undefined;
+    let drafts = 0;
     const generate = <T,>(fn: () => Promise<T>): Promise<T> =>
       timer.time("generate", async () => {
+        status(drafts++ ? "Fixing the answer…" : "Writing the answer…");
         const { result, used } = await trackModelUsed(fn);
         if (used) answeredBy = used;
         return result;
@@ -768,8 +786,12 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats)
       } catch (err) {
         if (isAbortError(err, signal)) throw err;
         console.error(`Fallback chat flow failed: ${describeError(err)}`);
-        finalResponseText =
-          "I'm sorry, I could not verify that information in my local memory.";
+        // Every provider failed. Say so: "I don't have that" would be untrue.
+        rootSpan.fail("all providers failed");
+        return new Response(JSON.stringify({ error: "The AI service I run on is busy right now. Please try again in a minute.", reason: "providers_unavailable" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json", "Retry-After": "60" },
+        });
       }
     }
 

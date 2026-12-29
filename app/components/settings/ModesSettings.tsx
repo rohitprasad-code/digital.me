@@ -14,6 +14,8 @@ interface ModeForm {
   audience: string;
   length: string;
   tone: string;
+  /** Absent: the built-in example questions. */
+  starters?: string[];
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
@@ -56,7 +58,7 @@ export function ModesSettings() {
     setBusy(true);
     setError(null);
     setSaved(null);
-    const res = await adminRequest("/api/settings/modes", { method: "PUT", json: { instructions, modes } });
+    const res = await adminRequest("/api/settings/modes", { method: "PUT", json: { instructions, modes: modes.map((m) => ({ ...m, starters: m.starters?.map((q) => q.trim()).filter(Boolean) })) } });
     setBusy(false);
     if (!res.ok) return setError(await readError(res));
     setSaved("Modes saved.");
@@ -124,6 +126,13 @@ export function ModesSettings() {
             </Field>
             <Field label="Tone">
               <TextArea value={m.tone} onChange={(e) => update(i, { tone: e.target.value })} rows={2} />
+            </Field>
+            <Field label="Example questions" hint="One per line, up to 6, shown as buttons in an empty chat. Leave empty for the built-in ones.">
+              <TextArea
+                value={(m.starters ?? []).join("\n")}
+                onChange={(e) => update(i, { starters: e.target.value ? e.target.value.split("\n") : undefined })}
+                rows={3}
+              />
             </Field>
           </Flex>
         </Card>

@@ -73,6 +73,8 @@ async function answer() {
         body: JSON.stringify({ messages: [{ role: "user", content: q.question }] }),
       }),
     );
+    // An outage is not an answer; grading it would count against the model.
+    if (!res.ok) throw new Error(`${q.id}: HTTP ${res.status} ${await res.text()}`);
     rows.push({ id: q.id, answer: await res.text(), model: res.headers.get("x-model"), ms: Date.now() - t });
     writeFileSync(path.join(DIR, `${label}.json`), JSON.stringify(rows, null, 2));
     console.error(`${label} ${q.id} ${rows.at(-1)!.model} ${rows.at(-1)!.ms}ms`);

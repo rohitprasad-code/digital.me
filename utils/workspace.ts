@@ -48,6 +48,8 @@ export const ModeSchema = z.object({
   audience: z.string().trim().min(1).max(500),
   length: z.string().trim().min(1).max(500),
   tone: z.string().trim().min(1).max(500),
+  /** Example questions offered in an empty chat. Left out: the built-in ones. */
+  starters: z.array(z.string().trim().min(1).max(120)).max(6).optional(),
 });
 export type Mode = z.infer<typeof ModeSchema>;
 
@@ -60,6 +62,16 @@ export const ModesFileSchema = z
   .refine((f) => f.modes.some((m) => m.id === "default"), { message: 'A mode with id "default" is required' })
   .refine((f) => new Set(f.modes.map((m) => m.id)).size === f.modes.length, { message: "Mode ids must be unique" });
 export type ModesFile = z.infer<typeof ModesFileSchema>;
+
+/** Example questions per built-in mode; other modes use the default ones. */
+const DEFAULT_STARTERS: Record<string, string[]> = {
+  default: ["What are you working on right now?", "What do you do for a living?", "What do you do outside work?"],
+  recruiter: ["What's your current role?", "Which project are you most proud of?", "What's your tech stack?"],
+  social: ["What do you do for fun?", "What are you building these days?", "Tell me something surprising about you"],
+};
+
+export const startersFor = (mode: Pick<Mode, "id" | "starters">): string[] =>
+  mode.starters ?? DEFAULT_STARTERS[mode.id] ?? DEFAULT_STARTERS.default;
 
 export const DEFAULT_MODES: ModesFile = {
   instructions: "",

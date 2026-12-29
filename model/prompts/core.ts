@@ -1,4 +1,4 @@
-import { getProfile, getModesFile, type Mode } from "@/utils/workspace";
+import { getProfile, getModesFile, type Mode, startersFor } from "@/utils/workspace";
 
 /** A mode id from the workspace's modes.json ("default" always exists). */
 export type ContextMode = string;
@@ -7,8 +7,8 @@ export function isValidMode(value: unknown): value is ContextMode {
   return typeof value === "string" && getModesFile().modes.some((m) => m.id === value);
 }
 
-export function listModes(): Pick<Mode, "id" | "label" | "description">[] {
-  return getModesFile().modes.map(({ id, label, description }) => ({ id, label, description }));
+export function listModes(): (Pick<Mode, "id" | "label" | "description"> & { starters: string[] })[] {
+  return getModesFile().modes.map((m) => ({ id: m.id, label: m.label, description: m.description, starters: startersFor(m) }));
 }
 
 interface PromptParts {

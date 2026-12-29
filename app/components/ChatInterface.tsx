@@ -13,12 +13,15 @@ import {
   Avatar,
   Select,
   Badge,
+  Button,
 } from "@radix-ui/themes";
 import { PaperPlaneIcon, StopIcon } from "@radix-ui/react-icons";
 import { Mode } from "./ContextSelector";
 import { useModes } from "./useModes";
 import { stripCitations } from "@/model/middleware/citations";
+import { EVENT_STREAM_TYPE, readEvents, type ChatSource } from "@/utils/chat_events";
 import { viewerHeaders } from "./admin_fetch";
+import { sourceLabel } from "./source_label";
 
 type Message = {
   role: "user" | "assistant" | "system";
@@ -26,24 +29,25 @@ type Message = {
   /** Shown in the UI but never sent to the model (greeting, errors, "Stopped"). */
   uiOnly?: boolean;
   /** Chunks the answer cited, shown as chips under it. */
-  sources?: Source[];
+  sources?: ChatSource[];
   /** The answer's trace id, for 👍/👎 feedback. */
   traceId?: string;
+  /** The twin didn't have the answer: offer questions it can answer. */
+  idk?: boolean;
 };
 
-type Source = { id: string; source: string; section: string };
-
-function parseSources(header: string | null): Source[] {
-  if (!header) return [];
-  try {
-    return JSON.parse(decodeURIComponent(header)) as Source[];
-  } catch {
-    return [];
-  }
+/** Example questions as buttons; a click asks the question. */
+function Starters({ questions, onPick }: { questions: string[]; onPick: (question: string) => void }) {
+  return (
+    <Flex gap="2" wrap="wrap">
+      {questions.map((q) => (
+        <Button key={q} size="1" variant="soft" radius="full" type="button" onClick={() => onPick(q)}>
+          {q}
+        </Button>
+      ))}
+    </Flex>
+  );
 }
-
-// Marks an answer cut short by Stop; stripped before history goes to the model.
-const STOPPED_SUFFIX = " …(stopped)";
 
 interface ChatInterfaceProps {
   mode: Mode;
@@ -51,15 +55,12 @@ interface ChatInterfaceProps {
 }
 
 export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
-  const { modes: modeOptions } = useModes();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: "assistant",
-      content:
-        "Hello! I'm a digital twin 🚀\nI can tell you about my work and life, or we can just chat. What would you like to know?",
-      uiOnly: true,
-    },
-  ]);
+  const { modes: modeOptions, owner } = useModes();
+  const starters = (modeOptions.find((m) => m.id === mode) ?? modeOptions[0]).starters;
+  const initials = owner.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "AI";
+  const [messages, setMessages] = useState<Message[]>([]);
+  // What the server is doing right now, e.g. "Checking GitHub…".
+  const [step, setStep] = useState("");
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   // One controller per request; Stop aborts it, which also cancels the server's work.
@@ -105,32 +106,27 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
     }
   }, [messages, isLoading]);
 
-  const handleSubmit = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!input.trim() || isLoading) return;
+  const ask = async (question: string) => {
+    if (!question.trim() || isLoading) return;
 
-    const userMessage: Message = { role: "user", content: input };
+    const userMessage: Message = { role: "user", content: question };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
+    setStep("");
     setIsLoading(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
     const startedAt = performance.now();
-    let firstByteAt: number | null = null;
-    let assistantMessage = "";
-    let placeholderAdded = false;
-
-    // Replaces the last message without mutating the previous state object.
-    const setLastAssistant = (content: string, uiOnly = false, sources?: Source[], traceId?: string) =>
-      setMessages((prev) => [
-        ...prev.slice(0, -1),
-        { role: "assistant", content, uiOnly, sources, traceId },
-      ]);
+    let firstStepAt: number | null = null;
+    // Shown in the chat but never sent to the model.
+    const addNotice = (content: string) =>
+      setMessages((prev) => [...prev, { role: "assistant", content, uiOnly: true }]);
 
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        Accept: EVENT_STREAM_TYPE,
         ...viewerHeaders(),
       };
 
@@ -144,10 +140,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
           // sees "Connection interrupted" as something it said.
           messages: [...messages, userMessage]
             .filter((m) => !m.uiOnly)
-            .map(({ role, content }) => ({
-              role,
-              content: content.replace(STOPPED_SUFFIX, ""),
-            })),
+            .map(({ role, content }) => ({ role, content })),
           mode,
           provider: selectedModel,
         }),
@@ -157,68 +150,61 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
         const { error } = await response.json().catch(() => ({ error: "" }));
         const wait = Number(response.headers.get("Retry-After"));
         const when = !wait ? "a little later" : wait < 90 ? `in about ${Math.ceil(wait)} seconds` : wait < 5400 ? `in about ${Math.ceil(wait / 60)} minutes` : `in about ${Math.round(wait / 3600)} hours`;
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: `⚠️ ${error || "You've sent a lot of messages."} Please try again ${when}.`, uiOnly: true },
-        ]);
+        addNotice(`⚠️ ${error || "You've sent a lot of messages."} Please try again ${when}.`);
         return;
       }
 
       if (response.status === 413) {
         const { error } = await response.json().catch(() => ({ error: "That message is too long." }));
-        setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ ${error}`, uiOnly: true }]);
+        addNotice(`⚠️ ${error}`);
         return;
       }
 
-      if (!response.ok) throw new Error("Failed to fetch");
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error("No reader");
+      if (!response.ok || !response.body) throw new Error("Failed to fetch");
 
-      const decoder = new TextDecoder();
-      setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
-      placeholderAdded = true;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        firstByteAt ??= performance.now();
-
-        // stream: true keeps a multi-byte character (emoji, ₹, Hindi) that is
-        // split across two chunks in the decoder until its last byte arrives,
-        // instead of emitting "\uFFFD" garbage.
-        assistantMessage += decoder.decode(value, { stream: true });
-        setLastAssistant(assistantMessage);
+      // Replies settled before any work started (moderation) come as plain text.
+      if (!response.headers.get("content-type")?.includes(EVENT_STREAM_TYPE)) {
+        addNotice(await response.text());
+        return;
       }
-      assistantMessage += decoder.decode(); // flush any buffered bytes
-      // The [c1] markers become chips; stripping them also keeps old chunk
-      // ids out of the history sent with the next question.
-      setLastAssistant(
-        stripCitations(assistantMessage),
-        false,
-        parseSources(response.headers.get("x-sources")),
-        response.headers.get("x-trace-id") || undefined,
-      );
 
-      const total = performance.now() - startedAt;
+      let finished = false;
+      await readEvents(response.body, (event) => {
+        if (event.type === "status") {
+          firstStepAt ??= performance.now();
+          setStep(event.text);
+        } else if (event.type === "answer") {
+          finished = true;
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              // The [c1] markers become chips; stripping them also keeps old
+              // chunk ids out of the history sent with the next question.
+              content: stripCitations(event.text),
+              sources: event.sources,
+              traceId: event.traceId,
+              idk: event.idk,
+            },
+          ]);
+        } else {
+          finished = true;
+          addNotice(`⚠️ ${event.error}`);
+        }
+      });
+      if (!finished) throw new Error("The reply ended early");
+
       console.info(
-        `[chat] first byte ${Math.round((firstByteAt ?? performance.now()) - startedAt)}ms, total ${Math.round(total)}ms`,
+        `[chat] first step ${Math.round((firstStepAt ?? performance.now()) - startedAt)}ms, total ${Math.round(performance.now() - startedAt)}ms`,
       );
     } catch (error) {
       if (controller.signal.aborted) {
-        // Keep whatever already arrived; mark the message as cut short.
-        const stopped = assistantMessage
-          ? `${assistantMessage}${STOPPED_SUFFIX}`
-          : "⏹ Stopped.";
-        if (placeholderAdded) setLastAssistant(stopped, !assistantMessage);
-        else setMessages((prev) => [...prev, { role: "assistant", content: stopped, uiOnly: true }]);
+        addNotice("⏹ Stopped.");
         console.info(`[chat] stopped after ${Math.round(performance.now() - startedAt)}ms`);
         return;
       }
       console.error("Chat error:", error);
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "⚠️ Connection interrupted.", uiOnly: true },
-      ]);
+      addNotice("⚠️ Connection interrupted.");
     } finally {
       abortRef.current = null;
       setIsLoading(false);
@@ -265,11 +251,24 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
               paddingBottom: "16px",
             }}
           >
+            <Flex justify="start">
+              <Avatar fallback={initials} size="2" color="indigo" radius="full" mr="2" />
+              <Box style={{ maxWidth: "85%", backgroundColor: "var(--gray-3)", borderRadius: "12px", borderTopLeftRadius: "2px", padding: "12px 16px" }}>
+                <Text size="2" as="p" style={{ lineHeight: "1.5" }}>
+                  Hi! I&apos;m {owner ? `${owner}'s` : "an"} AI twin. Ask me about work, projects or life outside work.
+                </Text>
+                <Text size="1" color="gray" as="p" mt="1">
+                  You&apos;re talking to an AI, not {owner || "a person"}. It can be wrong, so check anything important.
+                </Text>
+              </Box>
+            </Flex>
+            {messages.length === 0 && <Starters questions={starters} onPick={ask} />}
+
             {messages.map((msg, index) => (
               <Flex key={index} justify={msg.role === "user" ? "end" : "start"}>
                 {msg.role === "assistant" && (
                   <Avatar
-                    fallback="RP"
+                    fallback={initials}
                     size="2"
                     color="indigo"
                     radius="full"
@@ -296,13 +295,24 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                     {msg.content}
                   </Text>
                   {msg.sources && msg.sources.length > 0 && (
-                    <Flex gap="1" wrap="wrap" mt="2">
+                    <Flex gap="1" wrap="wrap" mt="2" align="center">
+                      <Text size="1" color="gray">
+                        From:
+                      </Text>
                       {msg.sources.map((src) => (
                         <Badge key={src.id} color="gray" variant="surface" radius="full" title={src.section}>
-                          {src.source}: {src.section.length > 32 ? `${src.section.slice(0, 32)}…` : src.section}
+                          {sourceLabel(src.source)}: {src.section.length > 32 ? `${src.section.slice(0, 32)}…` : src.section}
                         </Badge>
                       ))}
                     </Flex>
+                  )}
+                  {msg.idk && index === messages.length - 1 && !isLoading && (
+                    <Box mt="2">
+                      <Text size="1" color="gray" as="p" mb="1">
+                        Here&apos;s what I can help with:
+                      </Text>
+                      <Starters questions={starters.filter((q) => !messages.some((m) => m.content === q))} onPick={ask} />
+                    </Box>
                   )}
                   {msg.role === "assistant" && msg.traceId && !msg.uiOnly && (
                     <AnswerFeedback key={msg.traceId} traceId={msg.traceId} />
@@ -314,7 +324,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
             {isLoading && (
               <Flex justify="start">
                 <Avatar
-                  fallback="RP"
+                  fallback={initials}
                   size="2"
                   color="indigo"
                   radius="full"
@@ -328,8 +338,8 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                     padding: "12px 16px",
                   }}
                 >
-                  <Text size="2" color="gray" className="animate-pulse">
-                    Thinking...
+                  <Text size="2" color="gray" className="animate-pulse" role="status" aria-live="polite">
+                    {step || "Thinking…"}
                   </Text>
                 </Box>
               </Flex>
@@ -339,7 +349,12 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
 
         {/* Input Form */}
         {
-          <form onSubmit={handleSubmit} style={{ marginTop: "auto" }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask(input);
+            }}
+            style={{ marginTop: "auto" }}>
             <TextField.Root
               size="3"
               placeholder="Send a message..."

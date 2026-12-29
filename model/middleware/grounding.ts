@@ -1,4 +1,5 @@
 import { noteGrounding } from "../../utils/request_stats";
+import { status } from "../../utils/status_events";
 import { withSpan } from "../../utils/tracing";
 import { getLLMProvider, isAbortError } from "../providers/provider";
 
@@ -61,6 +62,7 @@ export function verifyGrounding(
   signal?: AbortSignal,
 ): Promise<GroundingVerdict> {
   return withSpan("grounding.check", { "openinference.span.kind": "EVALUATOR", "grounding.provider": providerName ?? "default" }, async (span) => {
+    status("Checking the facts…");
     // GROUNDING=off skips the check (for experiments that measure the answer alone).
     const verdict: GroundingVerdict =
       process.env.GROUNDING === "off"

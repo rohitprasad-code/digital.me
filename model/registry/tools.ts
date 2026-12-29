@@ -1,3 +1,4 @@
+import { status, toolStatus } from "../../utils/status_events";
 import { ToolDefinition, ToolParameters } from "./types";
 import { McpClientManager } from "../../utils/mcp_client";
 import { log } from "../../utils/logger";
@@ -95,6 +96,7 @@ export async function initializeMcpTools(relevantServers?: string[]) {
                 }
               }
 
+              status(toolStatus(serverName));
               const res = await client.callTool({
                 name: tool.name,
                 arguments: sanitizedArgs,
