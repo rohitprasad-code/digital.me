@@ -86,3 +86,31 @@ eval/retrieval_top*.md
 
 # Local Claude Code settings and worktrees
 /.claude/
+
+# Personal documents. Keep them in workspace/, which is never committed.
+*.pdf
+*.doc
+*.docx
+*.odt
+*.rtf
+*.pages
+[Rr]esume.*
+[Rr]esume[-_ ]*.*
+[Cc][Vv].*
+![Rr]esume*.ts
+![Rr]esume*.tsx
+/public/documents/
+
+# Chat and mail exports
+WhatsApp Chat*
+_chat.txt
+*.mbox
+
+# Stored vectors, database dumps and keys
+embedded_vectors*.json
+*.sql
+*.dump
+*.db
+*.sqlite*
+*.key
+*.p12
