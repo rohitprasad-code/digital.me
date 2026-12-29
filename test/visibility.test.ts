@@ -86,7 +86,6 @@ describe("retrieval by viewer", () => {
   let store: VectorStore;
 
   beforeEach(() => {
-    delete process.env.RERANK;
     calls = [];
     store = new VectorStore("ignored.json");
     (store as unknown as { store: unknown }).store = {
