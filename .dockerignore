@@ -52,4 +52,5 @@ public/codes/me.json
 public/documents
 .claude
 eval/results
+eval/retrieval_top*.md
 finetune
