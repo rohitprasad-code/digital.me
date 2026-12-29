@@ -98,18 +98,81 @@ docker compose -f docker/docker-compose.yml up -d --scale digital-me=3
 
 ## 5. Termux Setup (Run on Android)
 
-You can run the full Digital Me backend (API and Ollama) on an Android phone using Termux.
+Build the app on a computer and run only the finished server on the phone. The model and the database stay in the cloud, so the phone needs internet access but does little work.
 
-### Setup Steps
-1. Install Termux (via F-Droid).
-2. Install dependencies: `pkg install nodejs git ollama`
-3. Run `ollama serve` and pull a lightweight model (e.g., `ollama pull llama3.2:1b`).
-4. Clone the repository and `npm install`.
-5. Optionally configure `LLM_PROVIDER=gemini` inside your `.env.local` to offload LLM compute to cloud, saving phone battery.
-6. Start the server via `npm run dev`.
-7. (Optional) Expose server globally using `cloudflared tunnel --url http://localhost:7001`.
+Don't run `npm run dev` or `npm run build` in Termux: `next.config.ts` reads the network interfaces, which Android 11+ usually blocks, and Next.js's native build tools are unreliable there. A local Ollama model is too slow on most phones.
 
----
+> The build was tested in a Linux ARM container with these Android limits simulated, not on a physical phone.
+
+### 1. Build on the computer
+
+You need Docker, on an ARM machine such as an Apple Silicon Mac. From the project folder:
+
+```bash
+mkdir -p ~/phone && git archive HEAD | docker run -i --rm -v ~/phone:/out node:22-bookworm bash -c 'mkdir /app && tar x -C /app && cd /app && npm ci && npm run build && cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/ && tar czf /out/digital-me-arm64.tgz -C .next/standalone .'
+```
+
+This builds the last commit, so commit your changes first.
+
+Copy the settings from `docker/.env.docker` (see "Going live" for what it needs). Leave out the tunnel token, or the phone can start taking the live site's traffic:
+
+```bash
+(umask 077; grep -v '^TUNNEL_TOKEN=' docker/.env.docker > ~/phone/.env.phone)
+```
+
+### 2. Prepare the phone
+
+Install **Termux** and **Termux:Boot** from F-Droid, not the Play Store. Then in Termux:
+
+```bash
+pkg update && pkg install nodejs-lts openssh
+passwd   # choose a password for the copy below
+sshd
+```
+
+### 3. Copy the files from the computer
+
+Replace `PHONE_IP` with the address in the phone's Wi-Fi settings:
+
+```bash
+scp -P 8022 -r ~/phone/digital-me-arm64.tgz ~/phone/.env.phone workspace PHONE_IP:
+```
+
+### 4. Install and start on the phone
+
+```bash
+mkdir -p ~/digital-me ~/.termux/boot
+tar xzf ~/digital-me-arm64.tgz -C ~/digital-me
+cp -r ~/workspace ~/digital-me/
+
+cat > ~/.termux/boot/digital-me.sh <<'EOF'
+#!/data/data/com.termux/files/usr/bin/sh
+termux-wake-lock
+cd ~/digital-me
+while true; do
+  HOSTNAME=0.0.0.0 PORT=7001 node --env-file=$HOME/.env.phone server.js >> ~/digital-me.log 2>&1
+  sleep 5
+done
+EOF
+chmod +x ~/.termux/boot/digital-me.sh
+~/.termux/boot/digital-me.sh &
+```
+
+Open `http://localhost:7001` on the phone, or `http://PHONE_IP:7001` from the same Wi-Fi. `/api/health` should say `"status":"ok"`. Logs are in `~/digital-me.log`.
+
+### 5. Keep it running
+
+- Set Termux and Termux:Boot to unrestricted battery use. On OnePlus and Oppo, also turn off deep and advanced optimization for both.
+- Open Termux:Boot once, and the server starts by itself after a reboot.
+- Reserve the phone's IP address in your router.
+- If Termux stops with "signal 9", Android is killing its background processes. On Android 14+, turn on "Disable child process restrictions" in Developer options. Android 12 and 13 need an `adb` command instead.
+
+### Limits
+
+- Run `npm run cli ingest` on the computer. With the same `DATABASE_URL`, the phone sees the new data. PDF uploads on the phone are untested.
+- Voice questions work at `localhost` on the phone. Browsers block the microphone at `http://PHONE_IP`.
+- MCP servers in `workspace/mcp.json` that point to folders on the computer won't start on the phone.
+- Use it on a trusted network only: over plain HTTP, the admin token travels unencrypted.
 
 ---
 
