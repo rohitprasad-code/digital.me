@@ -1,6 +1,5 @@
 import fs from "fs/promises";
 import path from "path";
-import { PDFParse } from "pdf-parse";
 import { log } from "../../../utils/logger";
 import { EmbeddingPipeline } from "../../../jobs/embedding_pipeline";
 import { ingestDocument } from "../document_ingest";
@@ -26,10 +25,25 @@ export function cleanPdfText(text: string): string {
 }
 
 /**
+ * Loaded on first use, not at the top of the file: the library needs a native
+ * graphics module that some devices (Android phones) lack, and only reading a
+ * PDF should fail there, not every route that can reach this parser.
+ */
+export async function loadPdfLibrary(): Promise<typeof import("pdf-parse")> {
+  try {
+    return await import("pdf-parse");
+  } catch (error) {
+    log.warn("PDF library not available", error instanceof Error ? error.message : String(error));
+    throw new Error("This device can't read PDFs. Add them from a computer that uses the same database.");
+  }
+}
+
+/**
  * The PDF's text, cleaned, with links written in as [text](url). With VISION
  * on, pages with tables (or no text) are read as pictures instead.
  */
 export async function pdfText(buffer: Buffer): Promise<string> {
+  const { PDFParse } = await loadPdfLibrary();
   const parser = new PDFParse({ data: buffer });
   // parseHyperlinks writes each link annotation into the text as
   // [text](url), so "Github-Link" keeps the repo it points to.
