@@ -1,7 +1,8 @@
 name: Uptime
 
-# Checks the live site every 30 minutes: it can answer, and nothing private is
-# public. GitHub emails the owner when a run fails. Off until the repository
+# Checks every 30 minutes that the live site is reachable. Pages that Cloudflare's
+# bot check stops are reported as not tested, so run scripts/check_public.ts from
+# your own machine for the full exposure check. GitHub emails the owner when a run fails. Off until the repository
 # variable LIVE_URL is set (Settings > Secrets and variables > Actions > Variables).
 on:
   schedule:

@@ -122,7 +122,7 @@ The public version is this container behind a tunnel, with Neon for storage and 
 3. Health: `curl localhost:7001/api/health` should say `"status":"ok"`. `degraded` means the preferred provider is down or its key is wrong and a backup is answering; `down` returns 503.
 4. Exposure: `npx tsx scripts/check_public.ts http://localhost:7001` must report no problems.
 5. Start the tunnel, then run step 4 again against the public address.
-6. Uptime: set the repository variable `LIVE_URL` and `.github/workflows/uptime.yml` checks health and exposure every 30 minutes. GitHub emails you when it fails.
+6. Uptime: set the repository variable `LIVE_URL` and `.github/workflows/uptime.yml` checks the site every 30 minutes. GitHub emails you when it fails. If Cloudflare's bot check stops GitHub's requests, this only tells you whether the app can be reached; turn on Cloudflare's tunnel health notification as well, and run step 4 against the public address after each deploy.
 
 An old container keeps running old code. Rebuild after every security fix, not only after features.
 

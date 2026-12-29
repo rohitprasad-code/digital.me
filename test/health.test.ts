@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { checkHealth } from "../utils/health";
-import { privateDocuments } from "../scripts/check_public";
+import { isChallenge, privateDocuments } from "../scripts/check_public";
 
 const up = async () => {};
 const down = async () => {
@@ -37,5 +37,12 @@ describe("privateDocuments", () => {
         { metadata: { source: "resume.pdf" } }, // an old build that doesn't label chunks
       ]),
     ).toBe(2);
+  });
+});
+
+describe("isChallenge", () => {
+  it("tells a bot check from the app's own 403", () => {
+    expect(isChallenge(new Response("", { status: 403, headers: { "cf-mitigated": "challenge" } }))).toBe(true);
+    expect(isChallenge(new Response("", { status: 403 }))).toBe(false);
   });
 });

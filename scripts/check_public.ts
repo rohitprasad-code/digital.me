@@ -26,31 +26,51 @@ export function privateDocuments(docs: { metadata?: Record<string, unknown> }[])
   }).length;
 }
 
+/** Cloudflare answered with a bot check, so the request never reached the app and proves nothing about it. */
+export const isChallenge = (res: { headers: Headers }) => res.headers.get("cf-mitigated") === "challenge";
+
 async function main() {
   const base = (process.argv[2] ?? "http://localhost:7001").replace(/\/$/, "");
   const failures: string[] = [];
+  let reached = 0;
+  let skipped = 0;
   const check = (ok: boolean, line: string) => {
     console.log(`${ok ? "ok  " : "FAIL"} ${line}`);
     if (!ok) failures.push(line);
   };
-  const get = (path: string) => fetch(`${base}${path}`, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+  /** The response, or null when a bot check answered instead of the app. */
+  const get = async (path: string) => {
+    const res = await fetch(`${base}${path}`, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    if (isChallenge(res)) {
+      skipped++;
+      console.log(`skip ${path} (stopped by Cloudflare's bot check, not tested)`);
+      await res.body?.cancel();
+      return null;
+    }
+    if (res.status < 500) reached++;
+    return res;
+  };
 
   const health = await get("/api/health");
-  check(health.ok, `/api/health ${health.status} ${await health.text()}`.slice(0, 160));
+  if (health) check(health.ok, `/api/health ${health.status} ${await health.text()}`.slice(0, 160));
   for (const path of PRIVATE) {
     const res = await get(path);
+    if (!res) continue;
     await res.body?.cancel();
     check(res.status >= 400 && res.status < 500, `${path} ${res.status}`);
   }
   const docs = await get("/api/documents");
-  if (docs.ok) {
+  if (docs?.ok) {
     const { documents = [] } = (await docs.json()) as { documents?: { metadata?: Record<string, unknown> }[] };
     const hidden = privateDocuments(documents);
     check(hidden === 0, `/api/documents lists ${documents.length} chunk(s), ${hidden} private`);
-  } else {
+  } else if (docs) {
     check(docs.status < 500, `/api/documents ${docs.status}`);
   }
-  console.log(failures.length ? `\n${failures.length} problem(s): don't open this to the internet.` : "\nNothing private is public.");
+  if (!failures.length && !reached) check(false, "no request reached the app");
+  if (failures.length) console.log(`\n${failures.length} problem(s): fix these before opening it to the internet.`);
+  else if (skipped) console.log(`\nThe app is reachable, but ${skipped} page(s) weren't tested. Run this from your own machine for the full check.`);
+  else console.log("\nNothing private is public.");
   process.exit(failures.length ? 1 : 0);
 }
 
