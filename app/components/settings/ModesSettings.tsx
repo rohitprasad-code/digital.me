@@ -115,7 +115,7 @@ export function ModesSettings() {
                 </IconButton>
               </Flex>
             </Flex>
-            <Field label="Short description" hint="Shown under the mode selector.">
+            <Field label="Short description" hint="Shown when you point at the mode menu in the chat.">
               <TextField.Root value={m.description} onChange={(e) => update(i, { description: e.target.value })} />
             </Field>
             <Field label="Who you're talking to">

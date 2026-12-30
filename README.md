@@ -107,6 +107,8 @@ Each MCP server starts with only basic variables (`PATH`, `HOME`, locale) plus t
 
 Set `ADMIN_TOKEN` in `.env` before you expose the app beyond your own machine; Settings and other admin actions require it.
 
+Visitors only see the chat. **Owner sign-in** at the top right takes the `ADMIN_TOKEN` and opens your pages: Review (new facts and answers that failed the fact check), Memory, Tools, Quality, Reports and Settings. In the chat, **Answer for** lets you check what a visitor or a recruiter would be told.
+
 Each memory chunk is `public`, `recruiter` or `private`, set from its source (Strava activities, notes and presence data are private; the resume and public repos are public) and shown in the Memory tab. Visitors are answered only from public chunks. Set `RECRUITER_KEY` and share a link with `?key=…` to give someone recruiter access; `ADMIN_TOKEN` gives you everything. The mode picker changes the tone of answers, never what can be retrieved. Every answer passes an output filter: secrets are removed for everyone, and emails, phone numbers, exact coordinates and anything in `workspace/privacy.json` (`{"blocklist": ["home address", "a name"]}`, plus your profile's phone and email) are removed for anyone but you.
 
 Uploaded documents go to `workspace/knowledge/`, which is never served by URL. Older installs kept them in `public/documents/`: ingest still reads that folder, but the app no longer serves it publicly. Move those files into Settings > Knowledge when convenient.
