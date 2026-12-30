@@ -56,10 +56,10 @@ Generates an LLM-synthesized weekly summary from your GitHub and Strava data.
 
 **Report flow:**
 
-1. Loads all documents from the vector store and extracts those ingested from MCP servers (source starts with `mcp:`)
-2. Groups and merges the raw data (profile details, list of activities/repos, etc.)
-3. Filters the activities to the **last 7 days**
-4. Sends the aggregated data to the LLM with the `WEEKLY_REPORT_PROMPT` template
+1. Loads the **last 7 days** of documents synced from MCP servers (source starts with `mcp:`)
+2. Turns them into one dated line per activity, grouped by source
+3. Sends those lines to the LLM with the `WEEKLY_REPORT_PROMPT` template, which allows only facts from the list
+4. With no activity, writes a short note saying so and never calls the LLM; if memory can't be read, it fails instead
 5. Saves the generated markdown report to `data/reports/YYYY-MM-DD.md`
 
 ## File Structure
