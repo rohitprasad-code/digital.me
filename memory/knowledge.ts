@@ -8,8 +8,11 @@ import { loadPdfLibrary, PdfParser } from "./data_processing/parsers/pdf_parser"
 import { TextParser } from "./data_processing/parsers/text_parser";
 import { HtmlParser } from "./data_processing/parsers/html_parser";
 
-/** App config read directly by the code, not knowledge to embed. */
-export const CONFIG_FILES = new Set(["router_config.json"]);
+/**
+ * Files a sync never embeds: app config read directly by the code, and the sample
+ * profile, whose placeholder text ("I'm Your Name") would be stored as facts.
+ */
+export const CONFIG_FILES = new Set(["router_config.json", "me.example.json"]);
 
 export const SUPPORTED_EXTENSIONS = [".pdf", ".md", ".txt", ".json", ".html", ".htm", ".csv", ".yaml", ".yml"];
 
