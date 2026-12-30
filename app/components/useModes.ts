@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 
+/** A mode id from the owner's settings ("default" always exists). */
+export type Mode = string;
+
 export interface ModeOption {
   id: string;
   label: string;
@@ -17,6 +20,10 @@ const listeners = new Set<() => void>();
 export function refreshModes() {
   listeners.forEach((fn) => fn());
 }
+
+/** "Rohit Prasad" -> "RP", for the twin's avatar. */
+export const initialsOf = (name: string) =>
+  name.split(/\s+/).map((word) => word[0]).join("").slice(0, 2).toUpperCase() || "AI";
 
 /** The owner's answer modes and name, from the workspace settings. */
 export function useModes(): { modes: ModeOption[]; owner: string } {

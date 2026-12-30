@@ -36,70 +36,339 @@ body {
   background: rgba(255, 255, 255, 0.25);
 }
 
-/* Dashboard Layout & Animations */
-.main-dashboard-wrap {
-  padding: 16px;
-  box-sizing: border-box;
-}
-
-@media (min-width: 768px) {
-  .main-dashboard-wrap {
-    padding: 24px;
-    overflow: hidden;
-  }
-}
-
-/* dvh leaves out a phone browser's address bar, which would cover the message box. */
-.main-dashboard-wrap {
+/* Page layout. dvh leaves out a phone browser's address bar, which would cover the message box. */
+.app {
   height: 100vh;
   height: 100dvh;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Phones: the sidebar and extras make way for the open tab. */
+.app-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--gray-4);
+}
+
+.app-name {
+  min-width: 0;
+}
+
+.twin-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.twin-status-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.app-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-page {
+  height: 100%;
+}
+
+.app-page[hidden] {
+  display: none;
+}
+
+.app-nav {
+  flex-shrink: 0;
+  width: 184px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-right: 1px solid var(--gray-4);
+}
+
+.app-nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--gray-11);
+  text-decoration: none;
+}
+
+.app-nav a:hover {
+  background: var(--gray-a3);
+}
+
+.app-nav a[aria-current="page"] {
+  background: var(--accent-a3);
+  color: var(--accent-11);
+  font-weight: 500;
+}
+
+.app-nav a:focus-visible,
+.tools-list button:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
+}
+
+.app-nav-count {
+  margin-left: auto;
+}
+
+.phone-only {
+  display: none;
+}
+
+/* Owner pages */
+.panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-head {
+  flex-shrink: 0;
+  padding: 20px 24px 16px;
+}
+
+.panel-title {
+  min-width: 0;
+  max-width: 60ch;
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 24px 24px;
+}
+
+.panel-empty {
+  min-height: 160px;
+  border: 1px dashed var(--gray-5);
+  border-radius: 8px;
+}
+
+.wrap-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.grow-field {
+  flex: 1 1 220px;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.tools {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.tools-list button {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--gray-11);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tools-list button:hover {
+  background: var(--gray-a3);
+}
+
+.tools-list button[aria-pressed="true"] {
+  background: var(--accent-a3);
+  color: var(--accent-11);
+}
+
+.code-field textarea,
+.tool-output {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.tool-output {
+  margin: 0;
+  max-height: 480px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--gray-5);
+  border-radius: 8px;
+  background: var(--gray-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-output[data-ok="false"] {
+  color: var(--red-11);
+}
+
+.report-text {
+  max-width: 72ch;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.report-text :is(h1, h2, h3) {
+  margin: 1.4em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.report-text > :first-child {
+  margin-top: 0;
+}
+
+.report-text h1 {
+  font-size: 1.4em;
+}
+
+.report-text h2 {
+  font-size: 1.2em;
+}
+
+.report-text :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 1em;
+}
+
+.report-text ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+
+.report-text ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+
+.report-text a {
+  color: var(--accent-11);
+  text-decoration: underline;
+}
+
+.report-text pre {
+  overflow-x: auto;
+}
+
+.report-text blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--gray-6);
+  color: var(--gray-11);
+}
+
+/* Phones: the pages move to a bar at the bottom, in reach of a thumb. */
 @media (max-width: 767px) {
   .wide-only {
     display: none !important;
   }
 
-  .dashboard-tabs {
-    overflow-x: auto;
+  .phone-only {
+    display: block;
   }
 
-  .dashboard-tabs .rt-SegmentedControlRoot {
-    flex-shrink: 0;
+  .app-header {
+    padding: 8px 14px;
+  }
+
+  .app-body {
+    flex-direction: column-reverse;
+  }
+
+  .app-nav {
+    width: auto;
+    flex-direction: row;
+    gap: 0;
+    padding: 4px 4px max(4px, env(safe-area-inset-bottom));
+    border-right: 0;
+    border-top: 1px solid var(--gray-4);
+  }
+
+  .app-nav a {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+    font-size: 11px;
+  }
+
+  .app-nav-count {
+    position: absolute;
+    top: 2px;
+    left: calc(50% + 4px);
+    margin: 0;
+  }
+
+  .panel-head {
+    padding: 16px 14px 12px;
+  }
+
+  .panel-body {
+    padding: 0 14px 16px;
+  }
+
+  .tools {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
 
   /* iOS zooms the page into any field with smaller text. */
-  .chat-input .rt-TextAreaInput {
-    font-size: 16px;
+  .rt-TextFieldInput,
+  .rt-TextAreaInput {
+    font-size: 16px !important;
   }
 }
 
-.spin {
-  animation: spin 1s linear infinite;
+/* Chat */
+.chat {
+  height: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 20px 20px 14px;
 }
 
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
+@media (max-width: 767px) {
+  .chat {
+    padding: 14px 14px 10px;
   }
-  to {
-    transform: rotate(360deg);
-  }
 }
 
-/* Glassmorphic cards */
-.rt-Card {
-  background-color: rgba(20, 20, 25, 0.6) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease !important;
-}
-
-.rt-Card:hover {
-  border-color: rgba(99, 102, 241, 0.3) !important;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4) !important;
+.starter {
+  height: auto !important;
+  min-height: var(--space-6);
+  padding-block: 6px !important;
+  text-align: left;
 }
 
 /* The chat bubble has its own padding, so an answer's outer margins go. */

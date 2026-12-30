@@ -1,229 +1,181 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Card, Flex, Text, Box, TextField, Table, Badge, Button } from "@radix-ui/themes";
+import { useDeferredValue, useEffect, useState } from "react";
+import { Badge, Button, Card, Flex, Select, Text, TextField } from "@radix-ui/themes";
 import { MagnifyingGlassIcon, ReloadIcon } from "@radix-ui/react-icons";
-import { PendingFacts } from "./PendingFacts";
-import { viewerHeaders } from "./admin_fetch";
+import { errorText, viewerHeaders } from "./admin_fetch";
+import { Empty, Panel, Problem } from "./Panel";
+import { sourceLabel } from "./source_label";
 
 interface MemoryDoc {
   id: string;
   filePath?: string;
   content: string;
-  metadata: {
-    category?: string;
-    source?: string;
-    [key: string]: unknown;
-  };
-  lastUpdatedAt?: string;
+  metadata: { category?: string; source?: string; visibility?: string };
   occurredAt?: string;
 }
 
+const PAGE_SIZE = 30;
+/** Longer text starts folded. */
+const FOLD_CHARS = 280;
+const FOLD_LINES = 3;
+const folded = (text: string) => text.split("\n").slice(0, FOLD_LINES).join("\n").slice(0, FOLD_CHARS).trimEnd();
+
+const WHO = {
+  public: { label: "Everyone", color: "green" },
+  recruiter: { label: "Recruiters", color: "amber" },
+  private: { label: "Only me", color: "red" },
+} as const;
+
+const KINDS: Record<string, string> = {
+  static: "Profile and documents",
+  dynamic: "Synced from apps",
+  conversational: "Approved from chats",
+  system: "System",
+};
+
+const whoOf = (doc: MemoryDoc) => WHO[doc.metadata.visibility as keyof typeof WHO] ?? WHO.private;
+const kindOf = (doc: MemoryDoc) => doc.metadata.category ?? "system";
+
+async function fetchDocuments(): Promise<MemoryDoc[]> {
+  const res = await fetch("/api/documents", { headers: viewerHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data.documents ?? [];
+}
+
+/** What the twin can answer from, and who may be told it. */
 export function MemoryExplorer() {
-  const [documents, setDocuments] = useState<MemoryDoc[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
-
-  // No setState before the first await: the effect below calls this on mount,
-  // and loading already starts true.
-  const fetchDocuments = async () => {
-    try {
-      const res = await fetch("/api/documents", { headers: viewerHeaders() });
-      const data = await res.json();
-      if (data.documents) {
-        setDocuments(data.documents);
-      }
-    } catch (err) {
-      console.error("Failed to fetch indexed documents:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const refreshDocuments = () => {
-    setLoading(true);
-    void fetchDocuments();
-  };
+  const [documents, setDocuments] = useState<MemoryDoc[] | null>(null);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState("all");
+  const [who, setWho] = useState("all");
+  const [shown, setShown] = useState(PAGE_SIZE);
+  const words = useDeferredValue(search).trim().toLowerCase();
 
   useEffect(() => {
-    // Same fetch as fetchDocuments, declared inline so the effect only sets
-    // state from the async callback.
-    (async () => {
-      try {
-        const res = await fetch("/api/documents", { headers: viewerHeaders() });
-        const data = await res.json();
-        if (data.documents) setDocuments(data.documents);
-      } catch (err) {
-        console.error("Failed to fetch indexed documents:", err);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+    let alive = true;
+    fetchDocuments()
+      .then((docs) => {
+        if (!alive) return;
+        setDocuments(docs);
+        setError("");
+      })
+      .catch((err) => alive && setError(errorText(err)));
+    return () => {
+      alive = false;
+    };
+  }, [reload]);
 
-  const filteredDocs = documents.filter((doc) => {
-    const matchesSearch =
-      doc.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (doc.filePath && doc.filePath.toLowerCase().includes(searchQuery.toLowerCase()));
-
-    const matchesCategory =
-      categoryFilter === "all" ||
-      doc.metadata?.category?.toLowerCase() === categoryFilter.toLowerCase();
-
-    return matchesSearch && matchesCategory;
-  });
-
-  const getCategoryColor = (category?: string) => {
-    switch (category?.toLowerCase()) {
-      case "static":
-        return "blue";
-      case "dynamic":
-        return "orange";
-      case "conversational":
-        return "green";
-      case "system":
-        return "purple";
-      default:
-        return "gray";
-    }
+  const refresh = () => {
+    setDocuments(null);
+    setReload((n) => n + 1);
   };
 
+  const all = documents ?? [];
+  const kinds = [...new Set(all.map(kindOf))].sort();
+  const found = all.filter(
+    (doc) =>
+      (kind === "all" || kindOf(doc) === kind) &&
+      (who === "all" || whoOf(doc).label === who) &&
+      (!words || `${doc.content}\n${doc.filePath ?? ""}`.toLowerCase().includes(words)),
+  );
+
   return (
-    <Card size="3" style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <Flex direction="column" gap="4" style={{ height: "100%" }}>
-        <PendingFacts onApproved={refreshDocuments} />
-        {/* Title and Refresh */}
-        <Flex justify="between" align="center">
-          <Box>
-            <Text size="5" weight="bold">
-              Vector Memory Explorer
-            </Text>
-            <Text size="2" color="gray" as="div">
-              Browse, search, and inspect the semantic knowledge chunks currently stored in your vector store database.
-            </Text>
-          </Box>
-          <Button variant="soft" onClick={refreshDocuments} disabled={loading}>
-            <ReloadIcon className={loading ? "spin" : ""} /> Refresh
-          </Button>
-        </Flex>
-
-        {/* Filters */}
-        <Flex gap="3" align="center" wrap="wrap">
-          <Box style={{ flexGrow: 1, minWidth: "200px" }}>
-            <TextField.Root
-              placeholder="Search by content or source path..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            >
-              <TextField.Slot>
-                <MagnifyingGlassIcon height="16" width="16" />
-              </TextField.Slot>
-            </TextField.Root>
-          </Box>
-          <Flex gap="2">
-            {["all", "static", "dynamic", "conversational", "system"].map((cat) => (
-              <Button
-                key={cat}
-                size="1"
-                variant={categoryFilter === cat ? "solid" : "soft"}
-                color={cat === "all" ? "gray" : getCategoryColor(cat)}
-                onClick={() => setCategoryFilter(cat)}
-                style={{ textTransform: "capitalize" }}
-              >
-                {cat}
-              </Button>
+    <Panel
+      title="Memory"
+      about="Everything the twin can answer from, and who it may tell."
+      actions={
+        <Button size="2" variant="soft" color="gray" onClick={refresh} disabled={!documents && !error}>
+          <ReloadIcon /> Refresh
+        </Button>
+      }
+    >
+      <Flex gap="2" mb="3" wrap="wrap" align="center">
+        <TextField.Root className="grow-field" placeholder="Search memory" aria-label="Search memory" value={search} onChange={(e) => setSearch(e.target.value)}>
+          <TextField.Slot>
+            <MagnifyingGlassIcon />
+          </TextField.Slot>
+        </TextField.Root>
+        <Select.Root value={kind} onValueChange={setKind}>
+          <Select.Trigger aria-label="Kind of memory" />
+          <Select.Content>
+            <Select.Item value="all">All kinds</Select.Item>
+            {kinds.map((k) => (
+              <Select.Item key={k} value={k}>
+                {KINDS[k] ?? k}
+              </Select.Item>
             ))}
-          </Flex>
-        </Flex>
-
-        {/* Document Table */}
-        <Box style={{ flexGrow: 1, overflowY: "auto", maxHeight: "60vh" }}>
-          {loading ? (
-            <Flex justify="center" align="center" style={{ height: "200px" }}>
-              <Text size="3" color="gray">
-                Loading vector store index documents...
-              </Text>
-            </Flex>
-          ) : filteredDocs.length === 0 ? (
-            <Flex justify="center" align="center" style={{ height: "200px", border: "1px dashed var(--gray-5)", borderRadius: "8px" }}>
-              <Text size="3" color="gray">
-                No matching documents found in vector store memory.
-              </Text>
-            </Flex>
-          ) : (
-            <Table.Root variant="surface">
-              <Table.Header>
-                <Table.Row>
-                  <Table.ColumnHeaderCell style={{ width: "120px" }}>Category</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell>Content Chunk</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell style={{ width: "200px" }}>Source Location</Table.ColumnHeaderCell>
-                  <Table.ColumnHeaderCell style={{ width: "150px" }}>Occurred At</Table.ColumnHeaderCell>
-                </Table.Row>
-              </Table.Header>
-
-              <Table.Body>
-                {filteredDocs.map((doc) => (
-                  <Table.Row key={doc.id}>
-                    <Table.RowHeaderCell>
-                      <Flex direction="column" gap="1" align="start">
-                        <Badge color={getCategoryColor(doc.metadata?.category)}>
-                          {doc.metadata?.category || "Unknown"}
-                        </Badge>
-                        {/* Who can be answered from this chunk: public, recruiter or private. */}
-                        <Badge variant="outline" color={doc.metadata?.visibility === "private" ? "red" : doc.metadata?.visibility === "recruiter" ? "amber" : "green"}>
-                          {String(doc.metadata?.visibility ?? "private")}
-                        </Badge>
-                      </Flex>
-                    </Table.RowHeaderCell>
-                    <Table.Cell>
-                      <Text
-                        size="2"
-                        style={{
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-word",
-                          display: "-webkit-box",
-                          WebkitLineClamp: 3,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          cursor: "pointer",
-                        }}
-                        title={doc.content}
-                        onClick={(e) => {
-                          const target = e.currentTarget;
-                          if (target.style.display === "block") {
-                            target.style.display = "-webkit-box";
-                          } else {
-                            target.style.display = "block";
-                          }
-                        }}
-                      >
-                        {doc.content}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text size="1" color="gray" style={{ wordBreak: "break-all" }}>
-                        {doc.filePath || "direct embedding"}
-                      </Text>
-                    </Table.Cell>
-                    <Table.Cell>
-                      <Text size="1" color="gray">
-                        {doc.occurredAt ? new Date(doc.occurredAt).toLocaleString() : "N/A"}
-                      </Text>
-                    </Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
-            </Table.Root>
-          )}
-        </Box>
-        <Flex justify="end">
-          <Text size="1" color="gray">
-            Showing {filteredDocs.length} of {documents.length} memory records.
-          </Text>
-        </Flex>
+          </Select.Content>
+        </Select.Root>
+        <Select.Root value={who} onValueChange={setWho}>
+          <Select.Trigger aria-label="Who may be told" />
+          <Select.Content>
+            <Select.Item value="all">Any audience</Select.Item>
+            {Object.values(WHO).map(({ label }) => (
+              <Select.Item key={label} value={label}>
+                {label}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select.Root>
       </Flex>
+
+      {error && <Problem>Couldn&apos;t load memory: {error}</Problem>}
+      {!documents ? (
+        !error && <Empty>Loading…</Empty>
+      ) : found.length === 0 ? (
+        <Empty>{all.length ? "Nothing matches. Try other words or filters." : "Memory is empty. Add documents or links in Settings, under Knowledge."}</Empty>
+      ) : (
+        <Flex direction="column" gap="2">
+          <Text size="1" color="gray" role="status">
+            {found.length === all.length ? `${all.length} pieces` : `${found.length} of ${all.length} pieces`}
+          </Text>
+          {found.slice(0, shown).map((doc) => (
+            <MemoryCard key={doc.id} doc={doc} />
+          ))}
+          {found.length > shown && (
+            <Button variant="soft" color="gray" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+              Show more ({found.length - shown} left)
+            </Button>
+          )}
+        </Flex>
+      )}
+    </Panel>
+  );
+}
+
+function MemoryCard({ doc }: { doc: MemoryDoc }) {
+  const content = doc.content.trim();
+  const short = folded(content);
+  const long = short !== content;
+  const [open, setOpen] = useState(false);
+  const who = whoOf(doc);
+  return (
+    <Card>
+      <Flex gap="2" align="center" mb="1" wrap="wrap">
+        <Text size="2" weight="medium" title={doc.filePath}>
+          {sourceLabel(doc.metadata.source ?? doc.filePath ?? "")}
+        </Text>
+        <Badge color={who.color} title="Who may be told this">
+          {who.label}
+        </Badge>
+        {doc.occurredAt && (
+          <Text size="1" color="gray">
+            {new Date(doc.occurredAt).toLocaleDateString()}
+          </Text>
+        )}
+      </Flex>
+      <Text as="p" size="2" color="gray" className="wrap-text">
+        {long && !open ? `${short}…` : content}
+      </Text>
+      {long && (
+        <Button size="1" variant="ghost" mt="2" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? "Show less" : "Show all"}
+        </Button>
+      )}
     </Card>
   );
 }

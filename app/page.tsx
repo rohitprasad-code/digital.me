@@ -1,232 +1,161 @@
 "use client";
 
-import { useState } from "react";
-import { Flex, Heading, Text, Box, Button, SegmentedControl } from "@radix-ui/themes";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Avatar, Badge, Button, Flex, Heading } from "@radix-ui/themes";
+import {
+  ArchiveIcon,
+  BarChartIcon,
+  ChatBubbleIcon,
+  CheckCircledIcon,
+  ExitIcon,
+  FileTextIcon,
+  GearIcon,
+  LightningBoltIcon,
+  LockClosedIcon,
+} from "@radix-ui/react-icons";
+import { newSessionId, saveChat } from "@/utils/chat_session";
+import { requestSignIn, signOut, viewerHeaders } from "./components/admin_fetch";
 import { ChatInterface } from "./components/ChatInterface";
-import { ContextSelector, Mode } from "./components/ContextSelector";
-import { IntegrationStatus } from "./components/IntegrationStatus";
 import { McpTestPanel } from "./components/McpTestPanel";
-import { WeeklyReport } from "./components/WeeklyReport";
 import { MemoryExplorer } from "./components/MemoryExplorer";
-import { HallucinationLogs } from "./components/HallucinationLogs";
 import { QualityDashboard } from "./components/QualityDashboard";
+import { ReportsPanel } from "./components/ReportsPanel";
+import { ReviewPanel } from "./components/ReviewPanel";
 import { SettingsPanel } from "./components/settings/SettingsPanel";
+import { SignInDialog } from "./components/SignInDialog";
+import { TwinStatus } from "./components/TwinStatus";
+import { initialsOf, useModes } from "./components/useModes";
+import { useViewer } from "./components/useViewer";
 
-type Tab = "chat" | "memory" | "playground" | "logs" | "quality" | "settings";
+/** The owner's pages. Everyone else only gets the chat, which is all the server lets them use. */
+const PAGES = [
+  { id: "chat", label: "Chat", icon: <ChatBubbleIcon /> },
+  { id: "review", label: "Review", icon: <CheckCircledIcon /> },
+  { id: "memory", label: "Memory", icon: <ArchiveIcon /> },
+  { id: "tools", label: "Tools", icon: <LightningBoltIcon /> },
+  { id: "quality", label: "Quality", icon: <BarChartIcon /> },
+  { id: "reports", label: "Reports", icon: <FileTextIcon /> },
+  { id: "settings", label: "Settings", icon: <GearIcon /> },
+] as const;
 
-import { GearIcon, BellIcon } from "@radix-ui/react-icons";
-import Image from "next/image";
+type PageId = (typeof PAGES)[number]["id"];
 
-export default function Dashboard() {
-  const [mode, setMode] = useState<Mode>("default");
-  const [activeTab, setActiveTab] = useState<Tab>("chat");
+/** Kept once opened, so a search, a tool's result or unsaved settings survive a look elsewhere. */
+const KEPT: PageId[] = ["memory", "tools", "settings"];
+
+const onHashChange = (listener: () => void) => {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+};
+
+/** The open page lives in the address, so reload, back and bookmarks work. */
+const useHash = () =>
+  useSyncExternalStore(
+    onHashChange,
+    () => window.location.hash.slice(1),
+    () => "",
+  );
+
+/** How many facts and failed answers wait for the owner; 0 when it can't be told. */
+async function countToReview(): Promise<number> {
+  const headers = viewerHeaders();
+  const count = async (url: string, list: "facts" | "logs"): Promise<number> => {
+    try {
+      const res = await fetch(url, { headers });
+      return res.ok ? ((await res.json())[list]?.length ?? 0) : 0;
+    } catch {
+      return 0;
+    }
+  };
+  const [facts, logs] = await Promise.all([count("/api/facts?status=pending", "facts"), count("/api/hallucinations?status=open", "logs")]);
+  return facts + logs;
+}
+
+export default function Home() {
+  const { owner: name } = useModes();
+  const { viewer, ownerLogin, refresh } = useViewer();
+  const isOwner = viewer === "owner";
+  const hash = useHash();
+  const page: PageId = (isOwner && PAGES.find((p) => p.id === hash)?.id) || "chat";
+  const [opened, setOpened] = useState<PageId[]>([]);
+  if (KEPT.includes(page) && !opened.includes(page)) setOpened([...opened, page]);
+  const [toReview, setToReview] = useState(0);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    let alive = true;
+    void countToReview().then((n) => alive && setToReview(n));
+    return () => {
+      alive = false;
+    };
+  }, [isOwner]);
+
+  const leave = () => {
+    signOut();
+    // Answers given to the owner can hold private details.
+    saveChat({ sessionId: newSessionId(), messages: [] });
+    window.location.assign(window.location.pathname);
+  };
+
+  const panels: Partial<Record<PageId, ReactNode>> = {
+    review: <ReviewPanel onCount={setToReview} />,
+    memory: <MemoryExplorer />,
+    tools: <McpTestPanel />,
+    quality: <QualityDashboard />,
+    reports: <ReportsPanel />,
+    settings: <SettingsPanel />,
+  };
 
   return (
-    <Box
-      className="main-dashboard-wrap"
-      style={{
-        backgroundColor: "var(--color-background)",
-        display: "flex",
-        flexDirection: "column",
-        padding: 0,
-        overflow: "hidden",
-      }}
-    >
-      {/* Top Header */}
-      <Flex
-        justify="between"
-        align="center"
-        px="4"
-        style={{
-          height: "64px",
-          borderBottom: "1px solid var(--gray-5)",
-          backgroundColor: "var(--color-surface)",
-          flexShrink: 0,
-        }}
-      >
-        <Flex align="center" gap="3">
-          <Heading
-            size="5"
-            style={{
-              letterSpacing: "-0.02em",
-              fontWeight: 800,
-              color: "var(--accent-9)",
-            }}
-          >
-            DIGITAL-ME DASHBOARD
-          </Heading>
-        </Flex>
-
-        {/* Unified Global Control Zone */}
-        <Flex align="center" gap="4">
-          {/* The chat has its own mode menu, which phones use instead. */}
-          <div className="wide-only">
-            <ContextSelector mode={mode} setMode={setMode} compact={true} />
+    <div className="app">
+      <header className="app-header">
+        <Flex align="center" gap="3" minWidth="0">
+          <Avatar fallback={initialsOf(name)} size="3" radius="full" color="indigo" />
+          <div className="app-name">
+            <Heading as="h1" size="3" truncate>
+              {name ? `${name}'s AI twin` : "Digital Me"}
+            </Heading>
+            <TwinStatus />
           </div>
-          
-          <Flex
-            align="center"
-            gap="3"
-            style={{
-              borderLeft: "1px solid var(--gray-5)",
-              paddingLeft: "16px",
-            }}
-          >
-            <Button variant="ghost" size="2" style={{ color: "var(--gray-11)" }} onClick={() => setActiveTab("settings")} aria-label="Settings">
-              <GearIcon width="18" height="18" />
-            </Button>
-            <Button variant="ghost" size="2" style={{ color: "var(--gray-11)", position: "relative" }}>
-              <BellIcon width="18" height="18" />
-              <span
-                style={{
-                  position: "absolute",
-                  top: "2px",
-                  right: "2px",
-                  width: "6px",
-                  height: "6px",
-                  backgroundColor: "var(--red-9)",
-                  borderRadius: "50%",
-                }}
-              />
-            </Button>
-            <Box
-              style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "50%",
-                overflow: "hidden",
-                border: "1px solid var(--gray-6)",
-              }}
-            >
-              <Image
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuBrmtHRFYflVXYRJyolNU7eEZ15Wf_i89PmDyrStHu6Gb1q9qOOp4j8wwhc-y4svBd7Tkca6nEiuh3PuY4vAkCgQOO5cbUp_bmAgqGr2bL3wUehOKNrrcLXy5_LijwEHc5KzxHQxUdoQw9jl29VhXuJ35FV-2EKeQd_gpdy1LHZ5YjhKkYSLfFnRbkl3b6l38mPYW999bYb4l7fYx7Avx2gzOlhFCAc8CE_IA1IV75DcBJeGDvsM54T"
-                alt="User avatar"
-                width={36}
-                height={36}
-                unoptimized
-                style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              />
-            </Box>
-          </Flex>
         </Flex>
-      </Flex>
+        {ownerLogin && (
+          <Button variant="ghost" color="gray" size="2" onClick={isOwner ? leave : () => void requestSignIn()} aria-label={isOwner ? "Sign out" : "Owner sign-in"}>
+            {isOwner ? <ExitIcon /> : <LockClosedIcon />}
+            <span className="wide-only">{isOwner ? "Sign out" : "Owner sign-in"}</span>
+          </Button>
+        )}
+      </header>
 
-      {/* Main Content Area */}
-      <Flex style={{ flexGrow: 1, minHeight: 0, width: "100%" }}>
-        {/* Left Column: SideNavBar */}
-        <Box
-          className="wide-only"
-          width="320px"
-          style={{
-            flexShrink: 0,
-            borderRight: "1px solid var(--gray-5)",
-            backgroundColor: "var(--color-surface-hover)",
-            display: "flex",
-            flexDirection: "column",
-            overflowY: "auto",
-            padding: "16px",
-            gap: "24px",
-          }}
-        >
-          <IntegrationStatus />
-          <WeeklyReport />
-          
-          <Box style={{ marginTop: "auto", paddingTop: "16px", borderTop: "1px solid var(--gray-5)" }}>
-            <Text size="1" color="gray">
-              System Core V2.4.0
-            </Text>
-          </Box>
-        </Box>
-
-        {/* Right Column: Tabbed Workspace */}
-        <Box
-          style={{
-            flexGrow: 1,
-            minWidth: 0,
-            minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            backgroundColor: "var(--color-background)",
-          }}
-        >
-          {/* Tab Headers */}
-          <Flex
-            align="center"
-            justify="between"
-            px="4"
-            className="dashboard-tabs"
-            style={{
-              height: "56px",
-              borderBottom: "1px solid var(--gray-4)",
-              backgroundColor: "var(--color-surface)",
-              flexShrink: 0,
-            }}
-          >
-            <SegmentedControl.Root
-              value={activeTab}
-              onValueChange={(val) => setActiveTab(val as Tab)}
-              size="2"
-            >
-              <SegmentedControl.Item value="chat">💬 Chat</SegmentedControl.Item>
-              <SegmentedControl.Item value="memory">🔍 Memory</SegmentedControl.Item>
-              <SegmentedControl.Item value="playground">🔧 Playground</SegmentedControl.Item>
-              <SegmentedControl.Item value="logs">⚠️ Logs</SegmentedControl.Item>
-              <SegmentedControl.Item value="quality">📈 Quality</SegmentedControl.Item>
-              <SegmentedControl.Item value="settings">⚙️ Settings</SegmentedControl.Item>
-            </SegmentedControl.Root>
-
-            <Flex align="center" gap="2" className="wide-only">
-              <span
-                style={{
-                  fontSize: "11px",
-                  fontWeight: "bold",
-                  backgroundColor: "var(--teal-3)",
-                  color: "var(--teal-11)",
-                  padding: "4px 10px",
-                  borderRadius: "12px",
-                  textTransform: "uppercase",
-                }}
-              >
-                Surrogate Live
-              </span>
-            </Flex>
-          </Flex>
-
-          {/* Tab Contents */}
-          <Box
-            m={{ initial: "2", md: "4" }}
-            style={{
-              flexGrow: 1,
-              display: "flex",
-              flexDirection: "column",
-              minHeight: 0,
-            }}
-          >
-            <Box style={{ display: activeTab === "chat" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
-              <ChatInterface mode={mode} setMode={setMode} />
-            </Box>
-            <Box style={{ display: activeTab === "memory" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
-              <MemoryExplorer />
-            </Box>
-            <Box style={{ display: activeTab === "playground" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
-              <McpTestPanel />
-            </Box>
-            <Box style={{ display: activeTab === "logs" ? "flex" : "none", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
-              <HallucinationLogs />
-            </Box>
-            {activeTab === "quality" && (
-              <Box style={{ display: "flex", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
-                <QualityDashboard />
-              </Box>
-            )}
-            {activeTab === "settings" && (
-              <Box style={{ display: "flex", flexGrow: 1, flexDirection: "column", minHeight: 0 }}>
-                <SettingsPanel />
-              </Box>
-            )}
-          </Box>
-        </Box>
-      </Flex>
-    </Box>
+      <div className="app-body">
+        {isOwner && (
+          <nav className="app-nav" aria-label="Pages">
+            {PAGES.map(({ id, label, icon }) => (
+              <a key={id} href={`#${id}`} aria-current={id === page ? "page" : undefined}>
+                {icon}
+                <span>{label}</span>
+                {id === "review" && toReview > 0 && (
+                  <Badge color="amber" variant="solid" radius="full" className="app-nav-count" aria-label={`${toReview} waiting`}>
+                    {toReview > 99 ? "99+" : toReview}
+                  </Badge>
+                )}
+              </a>
+            ))}
+          </nav>
+        )}
+        <main className="app-main">
+          <div className="app-page" hidden={page !== "chat"}>
+            <ChatInterface isOwner={isOwner} />
+          </div>
+          {PAGES.map(({ id }) =>
+            id !== "chat" && (id === page || (isOwner && opened.includes(id))) ? (
+              <div key={id} className="app-page" hidden={id !== page}>
+                {panels[id]}
+              </div>
+            ) : null,
+          )}
+        </main>
+      </div>
+      <SignInDialog onSignedIn={() => void refresh()} />
+    </div>
   );
 }

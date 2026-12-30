@@ -8,13 +8,13 @@ import {
   Box,
   Flex,
   Text,
-  Card,
   Select,
   Button,
+  Spinner,
 } from "@radix-ui/themes";
 import { ArrowDownIcon, PaperPlaneIcon, PlusIcon, StopIcon } from "@radix-ui/react-icons";
-import { Mode } from "./ContextSelector";
-import { useModes } from "./useModes";
+import type { Viewer } from "@/memory/visibility";
+import { initialsOf, useModes, type Mode } from "./useModes";
 import { stripCitations } from "@/model/middleware/citations";
 import { EVENT_STREAM_TYPE, readEvents } from "@/utils/chat_events";
 import { loadChat, newSessionId, retryWhen, saveChat, turnsToSend, type Message } from "@/utils/chat_session";
@@ -26,15 +26,21 @@ import { VoiceInput } from "./VoiceInput";
 /** How close to the end (px) still counts as reading the newest message. */
 const NEAR_END = 80;
 
-interface ChatInterfaceProps {
-  mode: Mode;
-  setMode: (mode: Mode) => void;
-}
+/** Whose answers the owner can check: the server then uses only what that person may see. */
+const ANSWER_AS: { id: Viewer; label: string; notice?: string }[] = [
+  { id: "owner", label: "Me (everything)" },
+  { id: "recruiter", label: "A recruiter with a key", notice: "Preview: only what a recruiter with a key can be told." },
+  { id: "public", label: "Any visitor", notice: "Preview: only what any visitor can be told." },
+];
 
-export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
+export function ChatInterface({ isOwner }: { isOwner: boolean }) {
+  const [mode, setMode] = useState<Mode>("default");
+  const [answerAs, setAnswerAs] = useState<Viewer>("owner");
+  const preview = isOwner ? ANSWER_AS.find((a) => a.id === answerAs)?.notice : undefined;
   const { modes: modeOptions, owner } = useModes();
-  const starters = (modeOptions.find((m) => m.id === mode) ?? modeOptions[0]).starters;
-  const initials = owner.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "AI";
+  const currentMode = modeOptions.find((m) => m.id === mode) ?? modeOptions[0];
+  const starters = currentMode.starters;
+  const initials = initialsOf(owner);
   // The conversation of this tab, kept over a reload.
   const [saved] = useState(loadChat);
   const [messages, setMessages] = useState<Message[]>(saved.messages);
@@ -141,7 +147,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
         headers: {
           "Content-Type": "application/json",
           Accept: EVENT_STREAM_TYPE,
-          ...viewerHeaders(),
+          ...viewerHeaders(isOwner && answerAs !== "owner" ? answerAs : undefined),
           "x-session-id": sessionId,
         },
         signal: controller.signal,
@@ -249,28 +255,16 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
 
   if (!mounted) {
     return (
-      <Card
-        size="3"
-        variant="surface"
-        style={{ height: "100%", display: "flex", flexDirection: "column" }}
-      >
-        <Flex align="center" justify="center" style={{ height: "100%" }}>
-          <Text size="3" color="gray" className="spin">
-            ⏳
-          </Text>
-        </Flex>
-      </Card>
+      <Flex align="center" justify="center" height="100%">
+        <Spinner size="3" />
+      </Flex>
     );
   }
 
   return (
-    <Card
-      size="3"
-      variant="surface"
-      style={{ height: "100%", display: "flex", flexDirection: "column" }}
-    >
+    <div className="chat">
       <Flex direction="column" height="100%">
-        <Box position="relative" mb="4" style={{ flexGrow: 1, minHeight: 0 }}>
+        <Box position="relative" mb="3" style={{ flexGrow: 1, minHeight: 0 }}>
           <ScrollArea ref={viewportRef} onScroll={handleScroll} type="auto" scrollbars="vertical" style={{ height: "100%" }}>
             <Flex direction="column" gap="4" pb="4" pr="4" role="log" aria-label="Conversation">
               <Bubble from="assistant" initials={initials}>
@@ -326,6 +320,12 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
           )}
         </Box>
 
+        {preview && (
+          <Text size="1" color="amber" as="p" mb="2">
+            {preview}
+          </Text>
+        )}
+
         {/* Input Form */}
         {
           <form
@@ -341,7 +341,7 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                 size="2"
                 rows={1}
                 resize="none"
-                placeholder="Send a message..."
+                placeholder={owner ? `Ask about ${owner.split(/\s+/)[0]}…` : "Ask a question…"}
                 aria-label="Message"
                 enterKeyHint="send"
                 value={input}
@@ -368,65 +368,61 @@ export function ChatInterface({ mode, setMode }: ChatInterfaceProps) {
                 </IconButton>
               )}
             </Flex>
-            <Flex
-              direction={{ initial: "column", md: "row" }}
-              justify="between"
-              align={{ initial: "start", md: "center" }}
-              mt="2"
-              gap="2"
-            >
-              <Flex align="center" gap="4" wrap="wrap">
-                <Flex align="center" gap="2">
-                  <Text size="1" color="gray">
-                    Context Mode:
-                  </Text>
-                  <Select.Root
-                    size="1"
-                    value={mode}
-                    onValueChange={(val) => setMode(val as Mode)}
-                  >
-                    <Select.Trigger variant="ghost" />
-                    <Select.Content>
-                      {modeOptions.map((m) => (
-                        <Select.Item key={m.id} value={m.id}>
-                          {m.label}
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select.Root>
-                </Flex>
-                {messages.length > 0 && (
-                  <Button size="1" variant="ghost" color="gray" type="button" onClick={newChat}>
-                    <PlusIcon /> New chat
-                  </Button>
+            <Flex justify="between" align="center" mt="2" gapX="4" gapY="2" wrap="wrap">
+              <Flex align="center" gapX="4" gapY="2" wrap="wrap">
+                <Picker label="Mode" value={mode} onChange={setMode} options={modeOptions} title={currentMode.description} />
+                {isOwner && (
+                  <Picker
+                    label="Answer for"
+                    value={answerAs}
+                    onChange={(id) => {
+                      // Earlier answers may hold things the new viewer can't see, so they can't stay in the conversation.
+                      setAnswerAs(id as Viewer);
+                      newChat();
+                    }}
+                    options={ANSWER_AS}
+                    title="Check what others are told. Switching starts a new chat."
+                  />
+                )}
+                {availableModels.length > 1 && (
+                  <Picker
+                    label="Model"
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    options={availableModels.map((m) => ({ id: m.id, label: m.name }))}
+                  />
                 )}
               </Flex>
-              {availableModels.length > 0 && (
-                <Flex align="center" gap="2">
-                  <Text size="1" color="gray">
-                    LLM Provider:
-                  </Text>
-                  <Select.Root
-                    size="1"
-                    value={selectedModel}
-                    onValueChange={setSelectedModel}
-                  >
-                    <Select.Trigger variant="ghost" />
-                    <Select.Content>
-                      {availableModels.map((m) => (
-                        <Select.Item key={m.id} value={m.id}>
-                          {m.name}
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select.Root>
-                </Flex>
+              {messages.length > 0 && (
+                <Button size="1" variant="ghost" color="gray" type="button" onClick={newChat}>
+                  <PlusIcon /> New chat
+                </Button>
               )}
             </Flex>
           </form>
         }
 
       </Flex>
-    </Card>
+    </div>
+  );
+}
+
+function Picker({ label, value, onChange, options, title }: { label: string; value: string; onChange: (id: string) => void; options: { id: string; label: string }[]; title?: string }) {
+  return (
+    <Flex align="center" gap="2" title={title}>
+      <Text size="1" color="gray" aria-hidden>
+        {label}
+      </Text>
+      <Select.Root size="1" value={value} onValueChange={onChange}>
+        <Select.Trigger variant="ghost" aria-label={label} />
+        <Select.Content>
+          {options.map((option) => (
+            <Select.Item key={option.id} value={option.id}>
+              {option.label}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select.Root>
+    </Flex>
   );
 }

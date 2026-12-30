@@ -19,44 +19,32 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "No reports found." }, { status: 404 });
   }
 
-  if (dateStr) {
-    // Strict YYYY-MM-DD: anything else (e.g. "../../x") could escape reportsDir.
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return NextResponse.json(
-        { error: "Invalid date. Use YYYY-MM-DD." },
-        { status: 400 },
-      );
-    }
-    // Read only a file that is actually listed in reportsDir, never a path
-    // built from the request.
-    const fileName = fs
-      .readdirSync(reportsDir)
-      .find((f) => f === `${dateStr}.md`);
-    if (!fileName) {
-      return NextResponse.json(
-        { error: "Report not found for given date." },
-        { status: 404 },
-      );
-    }
-    const content = fs.readFileSync(path.join(reportsDir, fileName), "utf-8");
-    return NextResponse.json({ content });
-  }
-
-  // Find latest
-  const files = fs
+  // Newest first; the page offers these dates.
+  const dates = fs
     .readdirSync(reportsDir)
-    .filter((f) => f.endsWith(".md"))
+    .filter((f) => /^\d{4}-\d{2}-\d{2}\.md$/.test(f))
+    .map((f) => f.slice(0, -3))
     .sort()
     .reverse();
 
-  if (files.length === 0) {
-    return NextResponse.json({ error: "No reports found." }, { status: 404 });
+  // Strict YYYY-MM-DD: anything else (e.g. "../../x") could escape reportsDir.
+  if (dateStr && !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return NextResponse.json(
+      { error: "Invalid date. Use YYYY-MM-DD." },
+      { status: 400 },
+    );
   }
-
-  const latestFile = path.join(reportsDir, files[0]);
-  const content = fs.readFileSync(latestFile, "utf-8");
-
-  return NextResponse.json({ content });
+  // Read only a file that is actually listed in reportsDir, never a path
+  // built from the request.
+  const date = dateStr ? dates.find((d) => d === dateStr) : dates[0];
+  if (!date) {
+    return NextResponse.json(
+      { error: dateStr ? "Report not found for given date." : "No reports found." },
+      { status: 404 },
+    );
+  }
+  const content = fs.readFileSync(path.join(reportsDir, `${date}.md`), "utf-8");
+  return NextResponse.json({ content, date, dates });
 }
 
 export async function POST(req: NextRequest) {

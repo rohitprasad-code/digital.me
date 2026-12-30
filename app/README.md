@@ -41,11 +41,11 @@ Fetches markdown weekly reports.
 
 **Query Parameters:**
 
-- `date` (YYYY-MM-DD): Fetch a specific report by date.
+- `date` (YYYY-MM-DD): Fetch a specific report by date. Without it, the latest one.
 
 | Status | Response                                 |
 | ------ | ---------------------------------------- |
-| `200`  | Markdown content of the report           |
+| `200`  | JSON: `{ content, date, dates }`, where `dates` lists every report, newest first |
 | `404`  | JSON: `{ "error": "No reports found." }` |
 
 #### `POST /api/report`
@@ -56,6 +56,12 @@ Generates a new weekly report and returns its markdown content.
 | ------ | ------------------------------------------------- |
 | `200`  | Markdown content of the generated report          |
 | `500`  | JSON: `{ "error": "Failed to generate report." }` |
+
+### Viewer API (`app/api/viewer/route.ts`)
+
+#### `GET /api/viewer`
+
+Returns `{ viewer, ownerLogin }`: who the server takes the caller for (`public`, `recruiter` or `owner`, from the credentials sent) and whether an owner token is set. The page uses it to show the owner's pages; every admin route still checks the token itself.
 
 ## Request Flow (Chat API)
 
@@ -104,4 +110,4 @@ The API layer is built with **Next.js 15 App Router**, leveraging **Route Handle
 
 - The API defaults to assuming Ollama or the selected LLM provider is running correctly.
 - The vector store is loaded from disk on each request in the chat API.
-- **No authentication** is implemented out of the box — this is designed for local use. Add API key verification before any public deployment.
+- Admin routes need the `x-admin-token` header to match `ADMIN_TOKEN`. Without `ADMIN_TOKEN` they only work in local development, so set it before any public deployment.

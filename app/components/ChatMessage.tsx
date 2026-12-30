@@ -40,7 +40,7 @@ export function Starters({ questions, onPick }: { questions: string[]; onPick: (
   return (
     <Flex gap="2" wrap="wrap">
       {questions.map((q) => (
-        <Button key={q} size="1" variant="soft" radius="full" type="button" onClick={() => onPick(q)}>
+        <Button key={q} size="2" variant="soft" radius="full" className="starter" type="button" onClick={() => onPick(q)}>
           {q}
         </Button>
       ))}
