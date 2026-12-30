@@ -4,6 +4,11 @@ An AI twin that answers questions about you, as you, from your own resume, repos
 
 ## How it works
 
+![Architecture: sources are cleaned, embedded and stored as memory. Each question passes a gate, a router, one of three searches, a language model and final checks before the answer.](docs/images/architecture.png)
+
+<details>
+<summary>The same flow as a text diagram</summary>
+
 ```mermaid
 flowchart LR
   subgraph Sources
@@ -23,6 +28,8 @@ flowchart LR
   M --> K[Grounding check, citations, privacy filter] --> O[Answer with sources]
   O -.-> X[Traces, quality metrics, feedback]
 ```
+
+</details>
 
 | Part | Where |
 |---|---|
