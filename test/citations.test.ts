@@ -31,6 +31,18 @@ describe("checkCitations", () => {
     expect(checkCitations("See [the docs] and [2].", []).text).toBe("See [the docs] and [2].");
   });
 
+  it("ignores what follows the dagger and leaves other lists alone", () => {
+    expect(checkCitations("At TCS【c2†L1, L5】.", ["c2"]).text).toBe("At TCS[c2].");
+    expect(checkCitations("See [c1, the docs] and [c1](x).", ["c1"]).text).toBe("See [c1, the docs] and [c1](x).");
+  });
+
+  it("stays fast on a long citation list that never closes", () => {
+    const text = "[c9,c9†" + " ,c9†".repeat(5000);
+    const start = performance.now();
+    expect(checkCitations(text, ["c9"]).text).toBe(text);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("strips markers for display", () => {
     expect(stripCitations("At TCS [c1]. Since 2024 [live].")).toBe("At TCS. Since 2024.");
   });

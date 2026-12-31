@@ -12,6 +12,13 @@ describe("style dataset", () => {
     expect(ps[0].text).not.toMatch(/code0|\|/);
   });
 
+  it("drops comments, including nested and unclosed ones", () => {
+    const doc = `# Why\n\n${para(60)} <!-<!-- x -->- secret one -->\n\n<!-- secret two`;
+    const ps = passages(doc, "a.md");
+    expect(ps).toHaveLength(1);
+    expect(ps[0].text).toBe(para(60));
+  });
+
   it("cuts long sections at paragraph breaks", () => {
     const doc = `# Long\n\n${para(200, "a")}\n\n${para(200, "b")}`;
     const ps = passages(doc, "a.md");

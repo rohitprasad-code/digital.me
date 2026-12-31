@@ -12,6 +12,8 @@
  *   flagged text is marked for the model and logged, not deleted.
  */
 
+import { stripHtmlComments } from "./html_comments";
+
 export interface Finding {
   kind: "invisible" | "tag-text" | "html-comment" | "hidden-html" | "pattern";
   /** What was removed or matched, shortened for logs. */
@@ -28,7 +30,6 @@ const short = (s: string, n = 80) => {
 const INVISIBLE = /[­᠎​-‏⁠-⁤⁪-⁯﻿‪-‮⁦-⁩]/g;
 // Unicode tag block U+E0000–U+E007F mirrors ASCII and renders as nothing.
 const TAG_RUN = /(?:\uDB40[\uDC00-\uDC7F])+/g;
-const HTML_COMMENT = /<!--([\s\S]*?)-->/g;
 const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d]*[1-9])|opacity\s*:\s*0(?![.\d]*[1-9])/i;
 // An element with a hiding style or the hidden attribute, up to its matching close tag (no nesting).
 const HIDDEN_ELEMENT = /<([a-z][a-z0-9]*)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi;
@@ -54,10 +55,10 @@ export function cleanUntrusted(text: string): { text: string; findings: Finding[
     out = out.replace(INVISIBLE, "");
   }
 
-  out = out.replace(HTML_COMMENT, (_m, body: string) => {
+  const onComment = (body: string) => {
     if (body.trim()) findings.push({ kind: "html-comment", detail: short(body) });
-    return "";
-  });
+  };
+  out = stripHtmlComments(out, onComment);
 
   out = out.replace(HIDDEN_ELEMENT, (m, _tag: string, attrs: string, body: string) => {
     const style = /style\s*=\s*["']([^"']*)["']/i.exec(attrs)?.[1] ?? "";
@@ -66,6 +67,8 @@ export function cleanUntrusted(text: string): { text: string; findings: Finding[
     findings.push({ kind: "hidden-html", detail: short(body.replace(/<[^>]+>/g, " ")) });
     return "";
   });
+  // Removing an element can join the two halves of a comment opener.
+  out = stripHtmlComments(out, onComment);
 
   return { text: out, findings };
 }

@@ -5,6 +5,7 @@
  * removed, and sentences with no citation are reported so they can be logged.
  */
 export const CITATION = /\[(c\d+|live)\]/g;
+const CITATION_ID = /^(?:c\d+|live)$/;
 
 export interface CitationCheck {
   /** The answer with invented citations removed. */
@@ -34,9 +35,19 @@ export function splitSentences(text: string): string[] {
  * from here on, or the marker shows up as text and its source is lost.
  */
 export function normalizeCitations(text: string): string {
-  return text.replace(/[【[]((?:c\d+|live)(?:†[^】\]]*)?(?:\s*[,;]\s*(?:c\d+|live)(?:†[^】\],;]*)?)*)[】\]]/g, (_, ids: string) =>
-    ids.split(/[,;]/).map((id) => `[${id.trim().split("†")[0]}]`).join(""),
-  );
+  // Find the brackets first, then check each part. One regex for the whole list
+  // takes exponential time on a long unclosed one, which freezes the server.
+  return text.replace(/[【[]([^【】[\]]*)[】\]]/g, (whole, list: string) => {
+    const ids: string[] = [];
+    let inNote = false; // after "†", a comma can be part of the note: 【c2†L1, L5】
+    for (const part of list.split(/[,;]/)) {
+      const [id, note] = part.split("†", 2);
+      if (CITATION_ID.test(id.trim())) ids.push(id.trim());
+      else if (!inNote) return whole;
+      inNote ||= note !== undefined;
+    }
+    return ids.map((id) => `[${id}]`).join("");
+  });
 }
 
 export function checkCitations(rawAnswer: string, contextIds: Iterable<string>): CitationCheck {

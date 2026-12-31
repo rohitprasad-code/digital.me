@@ -21,6 +21,7 @@
 import { createHash } from "crypto";
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "fs";
 import path from "path";
+import { stripHtmlComments } from "../utils/html_comments";
 import { redact } from "../utils/redact";
 
 export const SYSTEM = "You are the owner of this site, answering a visitor in your own voice.";
@@ -37,11 +38,12 @@ const words = (s: string) => s.split(/\s+/).filter(Boolean);
 
 /** Prose passages from one markdown or text document. */
 export function passages(doc: string, source: string): Passage[] {
-  const body = doc
-    .replace(/^---\n[\s\S]*?\n---\n/, "") // front matter
-    .replace(/```[\s\S]*?```/g, "") // code blocks
-    .replace(/^\s*\|.*\|\s*$/gm, "") // table rows
-    .replace(/<!--[\s\S]*?-->/g, "")
+  const body = stripHtmlComments(
+    doc
+      .replace(/^---\n[\s\S]*?\n---\n/, "") // front matter
+      .replace(/```[\s\S]*?```/g, "") // code blocks
+      .replace(/^\s*\|.*\|\s*$/gm, ""), // table rows
+  )
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"); // links → their text
   const out: Passage[] = [];

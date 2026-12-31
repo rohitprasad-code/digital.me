@@ -24,6 +24,21 @@ describe("cleanUntrusted", () => {
     expect(r.findings.map((f) => f.detail)).toEqual(["five", "hidden one", "two", "three", "four"]);
   });
 
+  it("removes comments that are nested, unclosed or joined up by a removal", () => {
+    for (const t of ["a <!-<!-- x -->- hidden order -->", "a <!-- hidden order", "a <!-<p hidden>x</p>- hidden order -->"]) {
+      const r = cleanUntrusted(t);
+      expect(r.text).toBe("a ");
+      expect(r.findings.some((f) => f.kind === "html-comment" && f.detail.includes("hidden order"))).toBe(true);
+    }
+    expect(cleanUntrusted("a<!-->b<!--->c").text).toBe("abc");
+  });
+
+  it("stays fast on many nested comment openers", () => {
+    const start = performance.now();
+    cleanUntrusted("<!-".repeat(50_000) + "<!-- x -->" + "- y -->".repeat(50_000));
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it("leaves ordinary text, emoji and non-Latin scripts alone", () => {
     for (const t of ["Ran 10 km 🏃 in Pune", "नमस्ते", "café, naïve", "a < b && c > d", "x = 0.5; opacity: 0.8"]) {
       expect(cleanUntrusted(t)).toEqual({ text: t, findings: [] });
