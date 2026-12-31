@@ -165,11 +165,22 @@ describe("agent loop guards", () => {
   it("stops when the total budget is spent", async () => {
     process.env.AGENT_BUDGET_MS = "50";
     const { TOOL_MAP } = await import("../model/registry/tools");
-    TOOL_MAP.echo = (args) => new Promise((r) => setTimeout(() => r(args), 30));
+    // Each call moves the clock itself: real timers can fire a moment early,
+    // which leaves time for one more round.
+    let now = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    TOOL_MAP.echo = async (args) => {
+      now += 30;
+      return args;
+    };
     loopForever((n) => ({ n }));
-    const answer = await runAgentLoop("sys", [{ role: "user", content: "hi" }]);
-    expect(answer).toBe("summary");
-    // 30 ms per round against 50 ms: two rounds at most, not five
-    expect(mockCreate.mock.calls.filter((c) => c[0].tools).length).toBeLessThanOrEqual(2);
+    try {
+      const answer = await runAgentLoop("sys", [{ role: "user", content: "hi" }]);
+      expect(answer).toBe("summary");
+      // 30 ms per round against 50 ms: two rounds, not five
+      expect(mockCreate.mock.calls.filter((c) => c[0].tools).length).toBe(2);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
