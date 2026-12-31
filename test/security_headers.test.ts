@@ -17,6 +17,11 @@ describe("securityHeaders", () => {
     expect(value(false, "X-Frame-Options")).toBe("DENY");
   });
 
+  it("allows Cloudflare's visitor-stats script and no other outside address", () => {
+    const csp = value(true, "Content-Security-Policy") ?? "";
+    expect(csp.match(/https?:\/\/[^\s;]+/g)).toEqual(["https://static.cloudflareinsights.com"]);
+  });
+
   it("still allows voice questions", () => {
     expect(value(true, "Permissions-Policy")).toContain("microphone=(self)");
   });
