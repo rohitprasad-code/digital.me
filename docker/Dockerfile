@@ -1,7 +1,7 @@
 # ══════════════════════════════════════════════════════════════════════════════
 #  Stage 1 — Install ALL dependencies (prod + dev, needed for the build step)
 # ══════════════════════════════════════════════════════════════════════════════
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 
 WORKDIR /digital-me
 
@@ -14,7 +14,7 @@ RUN npm ci
 # ══════════════════════════════════════════════════════════════════════════════
 #  Stage 2 — Build the Next.js standalone bundle
 # ══════════════════════════════════════════════════════════════════════════════
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /digital-me
 
@@ -28,7 +28,7 @@ RUN npm run build
 # ══════════════════════════════════════════════════════════════════════════════
 #  Stage 3 — Lean production image
 # ══════════════════════════════════════════════════════════════════════════════
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 
 WORKDIR /digital-me
 

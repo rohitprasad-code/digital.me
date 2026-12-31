@@ -84,7 +84,7 @@ setup_system() {
     # Node.js
     echo -e "${YELLOW}Checking for Node.js (v18+)...${NC}"
     if ! command -v node &> /dev/null; then
-        echo -e "${RED}Node.js could not be found. Please install Node.js v18 or higher.${NC}"
+        echo -e "${RED}Node.js could not be found. Please install Node.js v22 or higher.${NC}"
         exit 1
     fi
     NODE_VERSION=$(node -v)
