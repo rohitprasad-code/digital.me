@@ -41,7 +41,7 @@ docker ps
 You should see:
 ```
 NAMES        STATUS         PORTS
-digital-me   Up (healthy)   0.0.0.0:7001->7001/tcp
+digital-me   Up (healthy)   127.0.0.1:7001->7001/tcp
 ```
 
 ### Step 4 — Open the app
@@ -132,7 +132,7 @@ Scale the app horizontally by running multiple replicas:
 docker compose -f docker/docker-compose.yml up -d --scale digital-me=3
 ```
 
-> **Note:** When using `--scale`, remove `container_name` and fixed `ports` from the `digital-me` service in `docker-compose.yml`, and use a port range instead (e.g. `"7001-7003:7001"`). The Cloudflare Tunnel will load-balance across replicas automatically since it routes to the `digital-me` service.
+> **Note:** When using `--scale`, remove `container_name` and fixed `ports` from the `digital-me` service in `docker-compose.yml`, and use a port range instead (e.g. `"127.0.0.1:7001-7003:7001"`). The Cloudflare Tunnel will load-balance across replicas automatically since it routes to the `digital-me` service.
 
 ## Scheduler (optional)
 

@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import os from "os";
+import { securityHeaders } from "./utils/security_headers";
 
 // Get all local network IP addresses
 const interfaces = os.networkInterfaces();
@@ -11,6 +12,7 @@ const localIps = Object.values(interfaces)
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
+  poweredByHeader: false,
   output: "standalone",
   // The only image is a small avatar, so skip the optimizer and its native library.
   images: { unoptimized: true },
@@ -20,6 +22,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['localhost:3000', ...localIps],
   // public/documents (older uploads) and public/codes (the profile, with contact
   // details, and router config) are read on the server only, never served by URL.
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV === "production") }];
+  },
   async rewrites() {
     return {
       beforeFiles: [

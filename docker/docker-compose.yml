@@ -8,8 +8,10 @@ services:
       dockerfile: docker/Dockerfile
     container_name: digital-me
     image: debugger612/digital-me:latest
+    # This machine only: the tunnel reaches the app over the Docker network, so
+    # nothing else needs the port. BIND_ADDRESS=0.0.0.0 opens it to the Wi-Fi.
     ports:
-      - "7001:7001"
+      - "${BIND_ADDRESS:-127.0.0.1}:7001:7001"
     env_file:
       - ./.env.docker
     environment:

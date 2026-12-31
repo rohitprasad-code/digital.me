@@ -92,7 +92,7 @@ Scale the app horizontally:
 docker compose -f docker/docker-compose.yml up -d --scale digital-me=3
 ```
 
-> **Note:** Remove `container_name` and use a port range (e.g. `"7001-7003:7001"`) when scaling. The Cloudflare Tunnel auto-balances across replicas.
+> **Note:** Remove `container_name` and use a port range (e.g. `"127.0.0.1:7001-7003:7001"`) when scaling. The Cloudflare Tunnel auto-balances across replicas.
 
 ---
 

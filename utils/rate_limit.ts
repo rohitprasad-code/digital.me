@@ -5,7 +5,8 @@
  *    size are allowed; the average can't exceed the refill rate.
  *  - a daily LLM token quota per address (RATE_LIMIT_DAILY_TOKENS) and one
  *    for everyone together (RATE_LIMIT_GLOBAL_DAILY_TOKENS), counted from the
- *    tokens each answer actually used. Days are UTC.
+ *    tokens each answer actually used. Days are UTC. The defaults fit a free
+ *    Groq plan (200,000 tokens a day); raise them on a paid one.
  *
  * The owner is never limited. RATE_LIMIT=off turns it all off.
  *
@@ -31,8 +32,8 @@ export function limitConfig(env: Record<string, string | undefined> = process.en
     enabled: !["off", "false", "0", "no"].includes((env.RATE_LIMIT ?? "on").toLowerCase()),
     capacity,
     refillPerMs: capacity / (windowS * 1000),
-    dailyTokens: num(env.RATE_LIMIT_DAILY_TOKENS, 60_000),
-    globalDailyTokens: num(env.RATE_LIMIT_GLOBAL_DAILY_TOKENS, 1_000_000),
+    dailyTokens: num(env.RATE_LIMIT_DAILY_TOKENS, 40_000),
+    globalDailyTokens: num(env.RATE_LIMIT_GLOBAL_DAILY_TOKENS, 200_000),
   };
 }
 

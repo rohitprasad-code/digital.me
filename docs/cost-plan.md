@@ -26,7 +26,7 @@ A personal site: assume **300 questions a month** normally and **3,000** in a bu
 | 300 | $0.15 | $0.50 | $0.98 | $0.26 |
 | 3,000 | $1.54 | $4.95 | $9.81 | $2.63 |
 
-**Worst case, capped by the rate limits:** the global quota allows 1,000,000 tokens a day, about 30M a month. At qwen's blended rate (about $0.90 per million tokens for this mix) that is **about $27 a month**; on gpt-oss-20b, about $5. One address can use at most 60,000 tokens a day, about 17 answers.
+**Worst case, capped by the rate limits:** the global quota allows 200,000 tokens a day, about 6M a month. At qwen's blended rate (about $0.90 per million tokens for this mix) that is **about $5.40 a month**; on gpt-oss-20b, about $1. One address can use at most 40,000 tokens a day, about 11 answers on qwen or 8 on gpt-oss-120b. Raise both with `RATE_LIMIT_DAILY_TOKENS` and `RATE_LIMIT_GLOBAL_DAILY_TOKENS`.
 
 ## 3. Levers, with their measured effect
 

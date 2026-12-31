@@ -12,6 +12,7 @@ describe("isAdminRequest", () => {
     vi.stubEnv("ADMIN_TOKEN", "s3cret");
     expect(isAdminRequest(req("s3cret"))).toBe(true);
     expect(isAdminRequest(req("wrong"))).toBe(false);
+    expect(isAdminRequest(req("s3creT"))).toBe(false); // same length
     expect(isAdminRequest(req())).toBe(false);
   });
 

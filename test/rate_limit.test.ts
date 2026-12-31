@@ -67,6 +67,8 @@ describe("helpers", () => {
 
   it("reads settings", () => {
     expect(limitConfig({}).capacity).toBe(20);
+    expect(limitConfig({}).dailyTokens).toBe(40_000);
+    expect(limitConfig({}).globalDailyTokens).toBe(200_000);
     expect(limitConfig({ RATE_LIMIT: "off" }).enabled).toBe(false);
     expect(limitConfig({ RATE_LIMIT_REQUESTS: "5", RATE_LIMIT_WINDOW_S: "60" }).refillPerMs).toBeCloseTo(5 / 60_000);
     expect(utcDay(Date.UTC(2026, 0, 2, 23))).toBe("2026-01-02");
