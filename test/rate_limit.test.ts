@@ -65,6 +65,28 @@ describe("helpers", () => {
     expect(clientIp(new Headers())).toBe("unknown");
   });
 
+  it("takes the visitor's address from the portfolio site only with the shared secret", () => {
+    const from = (secret?: string) =>
+      new Headers({ "cf-connecting-ip": "9.9.9.9", "x-visitor-ip": "203.0.113.7", ...(secret !== undefined && { "x-proxy-secret": secret }) });
+    expect(clientIp(from("s3cret"), "s3cret")).toBe("203.0.113.7");
+    expect(clientIp(from("wrong!"), "s3cret")).toBe("9.9.9.9");
+    expect(clientIp(from(), "s3cret")).toBe("9.9.9.9");
+    // Not set up here: the header alone, or an empty secret, proves nothing.
+    expect(clientIp(from("s3cret"), undefined)).toBe("9.9.9.9");
+    expect(clientIp(from(""), "")).toBe("9.9.9.9");
+    // The site couldn't tell the address.
+    expect(clientIp(new Headers({ "cf-connecting-ip": "9.9.9.9", "x-proxy-secret": "s3cret" }), "s3cret")).toBe("9.9.9.9");
+  });
+
+  it("gives two visitors of the portfolio site a limit each", async () => {
+    const s = new MemoryLimitStore();
+    const ask = (ip: string) =>
+      checkLimits(clientIp(new Headers({ "cf-connecting-ip": "9.9.9.9", "x-visitor-ip": ip, "x-proxy-secret": "s3cret" }), "s3cret"), cfg, s, 1_000_000);
+    for (let i = 0; i < 3; i++) expect((await ask("203.0.113.7")).allowed).toBe(true);
+    expect((await ask("203.0.113.7")).allowed).toBe(false);
+    expect((await ask("203.0.113.8")).allowed).toBe(true);
+  });
+
   it("reads settings", () => {
     expect(limitConfig({}).capacity).toBe(20);
     expect(limitConfig({}).dailyTokens).toBe(40_000);

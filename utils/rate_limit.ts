@@ -15,6 +15,7 @@
  * twice the limit. RATE_LIMIT_STORE=postgres keeps it in shared tables.
  */
 import postgres from "postgres";
+import { sameSecret } from "./admin_auth";
 
 export interface LimitConfig {
   enabled: boolean;
@@ -155,8 +156,16 @@ export function setLimitStore(s: LimitStore | null): void {
  * The client's address. Behind Cloudflare (this deployment's tunnel) the
  * CF-Connecting-IP header is set by the proxy; X-Forwarded-For's first entry
  * otherwise. Both can be forged by a client that reaches the app directly.
+ *
+ * Questions from the portfolio site all come from its server, so they would
+ * share one address. That server sends the visitor's own in X-Visitor-IP, which
+ * counts only with DIGITAL_ME_PROXY_SECRET in X-Proxy-Secret: anyone else could
+ * name a new address each time and never be limited.
  */
-export function clientIp(headers: Headers): string {
+export function clientIp(headers: Headers, proxySecret = process.env.DIGITAL_ME_PROXY_SECRET): string {
+  const visitor = headers.get("x-visitor-ip")?.trim();
+  const sent = headers.get("x-proxy-secret");
+  if (visitor && proxySecret && sent && sameSecret(sent, proxySecret)) return visitor;
   return (
     headers.get("cf-connecting-ip") ||
     headers.get("x-real-ip") ||
