@@ -154,12 +154,16 @@ export async function initializeMcpTools(relevantServers?: string[]) {
           // Register in the Unified Registry
           registry.registerTool(namespacedName, definition);
 
+          // Sent with every agent round: leave out what only a validator reads.
+          const { $schema: _schema, additionalProperties: _extra, ...sentSchema } = inputSchema as Record<string, unknown>;
+          void _schema;
+          void _extra;
           toolSchemas.push({
             type: "function" as const,
             function: {
               name: namespacedName,
               description,
-              parameters: inputSchema,
+              parameters: sentSchema,
             },
           });
         }

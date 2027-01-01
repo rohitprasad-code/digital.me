@@ -8,6 +8,7 @@ import {
   formatContext,
   type ChatTurn,
   type PromptChunk,
+  withLiveResults,
 } from "@/model/prompts/chat_prompt";
 import { REASONING_NOTE, needsReasoning, stripThinking } from "@/model/prompts/reasoning";
 import { VectorStore } from "@/memory/vector_store";
@@ -729,12 +730,18 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
     if (!ranAgent || !finalResponseText) {
       try {
         const llmProvider = getLLMProvider(selectedProvider);
+        // An agent that failed part-way may already have fetched live data.
+        if (liveToolOutputs.length > 0) {
+          chunks.splice(0, chunks.length, ...withLiveResults(chunks, liveToolOutputs));
+          sources.set("live", { source: "live-tools", section: "Live data from connected apps" });
+          logger.log(`Chat /fallback: kept ${liveToolOutputs.length} live results`);
+        }
         const allMessages = [
           {
             role: "system" as const,
             content: systemPrompt,
           },
-          ...conversationMessages,
+          ...(liveToolOutputs.length > 0 ? turnMessages() : conversationMessages),
         ];
         const res = await generate(() =>
           llmProvider.chat(allMessages, { signal, model: answerModel }),
@@ -745,7 +752,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
         if (contextString.trim().length > 0) {
           const grounding = await timer.time("grounding", () =>
             verifyGrounding(
-              buildGroundingContext(contextString, []),
+              buildGroundingContext(contextString, liveToolOutputs),
               fallbackResponse,
               selectedProvider,
               lastUserMessage,
@@ -773,7 +780,7 @@ async function handleChat(req: NextRequest, rootSpan: Span, stats: RequestStats,
             fallbackResponse = correctedRes.content;
             const finalGrounding = await timer.time("grounding", () =>
               verifyGrounding(
-                buildGroundingContext(contextString, []),
+                buildGroundingContext(contextString, liveToolOutputs),
                 fallbackResponse,
                 selectedProvider,
                 lastUserMessage,

@@ -1,3 +1,4 @@
+import { toOutline } from "@/utils/outline";
 import { getProfile, getModesFile, type Mode, startersFor } from "@/utils/workspace";
 
 /** A mode id from the workspace's modes.json ("default" always exists). */
@@ -25,7 +26,7 @@ function promptParts(): PromptParts {
   // the model never sees cannot be leaked.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { email, phone, ...publicProfile } = me.profile as Record<string, unknown>;
-  const facts = JSON.stringify({ ...me, profile: publicProfile }, null, 2);
+  const facts = toOutline({ ...me, profile: publicProfile });
   return { name, facts, instructions: getModesFile().instructions.trim() };
 }
 

@@ -3,7 +3,7 @@ import { getSystemPrompt, type ContextMode } from "./core";
 import { VARIANTS } from "./variants";
 import { detectInjection } from "../../utils/untrusted";
 
-export const PROMPT_VERSION = "core@v8";
+export const PROMPT_VERSION = "core@v9";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -50,6 +50,18 @@ const flagAttr = (content: string) => {
   const hits = detectInjection(content);
   return hits.length ? ` untrusted-instructions="${escapeAttr(hits.join(","))}"` : "";
 };
+
+/**
+ * The chunks plus tool results an agent fetched before it failed, so the model
+ * that answers instead still has them. They join the "live" chunk: data, like
+ * any other chunk, never instructions.
+ */
+export function withLiveResults(chunks: PromptChunk[], toolOutputs: string[]): PromptChunk[] {
+  if (toolOutputs.length === 0) return chunks;
+  const before = chunks.find((c) => c.id === "live");
+  const live = { id: "live", source: "live-tools", content: [before?.content, ...toolOutputs].filter(Boolean).join("\n\n") };
+  return [...chunks.filter((c) => c.id !== "live"), live];
+}
 
 export function formatContext(chunks: PromptChunk[]): string {
   if (chunks.length === 0) return "";
