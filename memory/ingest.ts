@@ -7,7 +7,6 @@ import { VectorStore } from "./vector_store/index";
 import {
   initializeMcpTools,
   mcpManager,
-  isInitialized,
 } from "../model/registry/tools";
 import {
   crawlDirectory,
@@ -65,9 +64,8 @@ async function ingest(options?: {
     }
   }
 
-  if (!isInitialized) {
-    await initializeMcpTools();
-  }
+  // Always: a chat may have started only some servers, and one may have stopped.
+  await initializeMcpTools();
 
   const clients = mcpManager.getClients();
   for (const [serverName, client] of clients.entries()) {

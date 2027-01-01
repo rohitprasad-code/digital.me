@@ -16,6 +16,16 @@ export const TOOL_MAP: Record<
 export const toolSchemas: Record<string, unknown>[] = [];
 export let isInitialized = false;
 let allServersStart: Promise<void> | null = null;
+/** The clients the tool list was built from; a reconnected server has a new one. */
+const registeredClients = new Map<string, unknown>();
+
+const LIST_TIMEOUT_MS = 10_000;
+/** The SDK waits 60 s by default, far longer than a visitor will. */
+const CALL_TIMEOUT_MS = 30_000;
+
+mcpManager.onDrop = () => {
+  allServersStart = null;
+};
 
 /**
  * Closes every MCP client and forgets their tools, so the next request
@@ -26,6 +36,7 @@ export async function reloadMcpTools() {
   mcpManager.config = null;
   isInitialized = false;
   allServersStart = null;
+  registeredClients.clear();
   allToolDefinitions.length = 0;
   toolSchemas.length = 0;
   for (const key of Object.keys(TOOL_MAP)) delete TOOL_MAP[key];
@@ -42,25 +53,41 @@ export function initializeAllMcpTools(): Promise<void> {
 
 export async function initializeMcpTools(relevantServers?: string[]) {
   const connectedClients = mcpManager.getClients();
-  if (isInitialized && relevantServers && relevantServers.every(s => connectedClients.has(s))) {
+  const upToDate = (s: string) => connectedClients.has(s) && registeredClients.get(s) === connectedClients.get(s);
+  if (isInitialized && relevantServers?.every(upToDate) && [...registeredClients.keys()].every(upToDate)) {
     return;
   }
   try {
     await mcpManager.init(relevantServers);
     isInitialized = true;
-    
+
+    // Ask every server for its tools before touching the current list, so a
+    // question answered meanwhile never sees it half built.
+    const listed = await Promise.all(
+      [...mcpManager.getClients().entries()].map(async ([serverName, client]) => {
+        try {
+          return { serverName, client, tools: (await client.listTools(undefined, { timeout: LIST_TIMEOUT_MS })).tools };
+        } catch (err) {
+          log.error(`Failed to list tools for MCP server: ${serverName}`, err instanceof Error ? err.message : String(err));
+          return null;
+        }
+      }),
+    );
+
     // Clear existing tools
+    registeredClients.clear();
     allToolDefinitions.length = 0;
     toolSchemas.length = 0;
     for (const key of Object.keys(TOOL_MAP)) {
       delete TOOL_MAP[key];
     }
 
-    const clients = mcpManager.getClients();
     const config = mcpManager.config || {};
     const mcpServers = config.mcpServers || {};
 
-    for (const [serverName, client] of clients.entries()) {
+    for (const server of listed) {
+      if (!server) continue;
+      const { serverName, client, tools } = server;
       try {
         const serverConfig = mcpServers[serverName] || {};
         const allowedTools = Array.isArray(serverConfig.allowedTools) ? serverConfig.allowedTools : null;
@@ -68,8 +95,9 @@ export async function initializeMcpTools(relevantServers?: string[]) {
         // Register the MCP Client in the Unified Registry
         registry.registerMcpClient(serverName, client);
 
-        const response = await client.listTools();
-        for (const tool of response.tools) {
+        registeredClients.set(serverName, client);
+
+        for (const tool of tools) {
           // Filter tools if allowedTools list is configured
           if (allowedTools && !allowedTools.includes(tool.name)) {
             continue;
@@ -108,10 +136,10 @@ export async function initializeMcpTools(relevantServers?: string[]) {
               }
 
               status(toolStatus(serverName));
-              const res = await client.callTool({
-                name: tool.name,
-                arguments: sanitizedArgs,
-              });
+              // The server may have restarted since this list was built.
+              const live = mcpManager.getClients().get(serverName) ?? (await mcpManager.connectForChat(serverName));
+              if (!live) throw new Error(`The ${serverName} server isn't available right now.`);
+              const res = await live.callTool({ name: tool.name, arguments: sanitizedArgs }, undefined, { timeout: CALL_TIMEOUT_MS });
               // Results go into the context: keep them small.
               const content = res.content as { type: string; text?: string }[];
               return Array.isArray(content)
@@ -136,7 +164,7 @@ export async function initializeMcpTools(relevantServers?: string[]) {
           });
         }
       } catch (err) {
-        log.error(`Failed to list tools for MCP server: ${serverName}`, err instanceof Error ? err.message : String(err));
+        log.error(`Failed to register tools for MCP server: ${serverName}`, err instanceof Error ? err.message : String(err));
       }
     }
 
